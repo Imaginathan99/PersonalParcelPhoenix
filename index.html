@@ -209,7 +209,7 @@ async function loadParcels(){
 const PAL=['#ff5c5c','#4fc3f7','#ffb74d','#81c784','#ce93d8','#f06292','#aed581','#90a4ae'];const typeColor={};
 const colorFor=t=>{t=t||'Other';if(!typeColor[t])typeColor[t]=PAL[Object.keys(typeColor).length%PAL.length];return typeColor[t]};
 const CATS=[['Fire','#ff5c5c',/^FP|FIRE/],['Demolition','#90a4ae',/DEMO/],['Civil / site / right-of-way','#ffb74d',/CIVIL|DRIVEWAY|GRADING|DRAINAGE|PAVING|R\/W|ROW|RIGHT OF WAY|ENCROACH|LANDSCAPE|UTILIT/],['Electrical / solar','#fff176',/ELEC|SOLAR|PV/],['Mechanical / plumbing','#4fc3f7',/MECH|PLUMB|HVAC|GAS|WATER HEATER/],['Pools','#4dd0e1',/POOL|SPA/],['Signs','#ce93d8',/SIGN/],['Residential building','#81c784',/RES|SINGLE|SFR|DWELLING|ADU|ADDITION|PATIO|GARAGE/],['Commercial building','#f06292',/COMM|TENANT|BLDG|BUILDING|SHELL|INTERIOR/]];
-const catOf=p=>{const t=((p.type||'')+' '+(p.scope||'')).toUpperCase();for(const c of CATS)if(c[2].test(t))return c;return ['Other','#bdbdbd']};
+const catOf=p=>{const t=((p.type||'')+' '+(p.cat||'')+' '+(p.scope||'')).toUpperCase();for(const c of CATS)if(c[2].test(t))return c;return ['Other','#bdbdbd']};
 const fmtDate=ms=>ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
 const localISO=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const realDate=ms=>ms&&new Date(ms).getFullYear()>1950;
@@ -232,8 +232,11 @@ async function queryDated(url,dateField,fields,geomEnv,days,limit){
 const arcArea=(url,fields,b,where,limit)=>arc(url+'/query',{where:where||'1=1',geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:true,outSR:4326,geometryPrecision:6,maxAllowableOffset:0.00001,resultRecordCount:limit}).then(d=>d.features||[]);
 
 const PERMIT_SOURCES=[
+ {city:'Phoenix',get:async(b,days,lim)=>(await queryDated('https://maps.phoenix.gov/pds/rest/services/ShapePHX/ShapePHXPermitsPoints_DL/MapServer/0','PERMIT_ISSUE_DATE','PERMIT_NUMBER,PERMIT_TYPE,PERMIT_TYPE_DESC,PERMIT_NAME,PROJECT,STATUS,PERMIT_ISSUE_DATE,SCOPE,ADDRESS,CONTACT,RECORD_ID',env(b),days,lim))
+   .map(f=>{const a=f.attributes,seg=String(a.PERMIT_TYPE||'').split(';').map(x=>x.trim()).filter(Boolean);
+     return {city:'Phoenix',pt:ptOf(f.geometry),num:a.PERMIT_NUMBER,type:a.PERMIT_TYPE_DESC||(seg.length?seg[seg.length-1]+(seg[1]?' · '+seg[1]:''):''),cat:a.PERMIT_TYPE,status:a.STATUS,date:a.PERMIT_ISSUE_DATE,dateLabel:'Issued',addr:a.ADDRESS,name:a.PERMIT_NAME,scope:a.SCOPE,who:a.CONTACT,extra:a.PROJECT?'Project '+a.PROJECT:'',sfid:a.RECORD_ID}})},
  {city:'Phoenix',get:async(b,days,lim)=>(await queryDated(PHX_PLAN_+'/1','PER_ISSUE_DATE','PER_NUM,PER_TYPE,PER_TYPE_DESC,PERMIT_NAME,PROJECT,PERMIT_STAT,PER_ISSUE_DATE,PER_EXPIRE_DATE,SCOPE_DESC,STREET_FULL_NAME,PROFESS_NAME',env(b),days,lim))
-   .map(f=>{const a=f.attributes;return {city:'Phoenix',pt:ptOf(f.geometry),num:a.PER_NUM,type:a.PER_TYPE_DESC||a.PER_TYPE,status:a.PERMIT_STAT,date:a.PER_ISSUE_DATE,dateLabel:'Issued',expires:a.PER_EXPIRE_DATE,addr:a.STREET_FULL_NAME,name:a.PERMIT_NAME,scope:a.SCOPE_DESC,who:a.PROFESS_NAME,extra:a.PROJECT?'Project '+a.PROJECT:''}})},
+   .map(f=>{const a=f.attributes;return {city:'Phoenix',pt:ptOf(f.geometry),num:a.PER_NUM,type:a.PER_TYPE_DESC||a.PER_TYPE,status:a.PERMIT_STAT,date:a.PER_ISSUE_DATE,dateLabel:'Issued',expires:a.PER_EXPIRE_DATE,addr:a.STREET_FULL_NAME,name:a.PERMIT_NAME,scope:a.SCOPE_DESC,who:a.PROFESS_NAME,extra:a.PROJECT?'Project '+a.PROJECT:'',legacy:true}})},
  {city:'Tempe',get:async(b,days,lim)=>(await queryDated('https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0','IssuedDateDtm','PermitNum,Description,IssuedDateDtm,ExpiresDateDtm,PermitType,PermitTypeDesc,StatusCurrent,OriginalAddress1,ProjectName,ContractorCompanyName,EstProjectCost,HousingUnits',env(b),days,lim))
    .map(f=>{const a=f.attributes;return {city:'Tempe',pt:ptOf(f.geometry),num:a.PermitNum,type:a.PermitTypeDesc||a.PermitType,status:a.StatusCurrent,date:a.IssuedDateDtm,dateLabel:'Issued',expires:a.ExpiresDateDtm,addr:a.OriginalAddress1,name:a.ProjectName,scope:a.Description,who:a.ContractorCompanyName,extra:[money0(a.EstProjectCost)&&'Est. cost '+money0(a.EstProjectCost),a.HousingUnits>0&&a.HousingUnits+' units'].filter(Boolean).join(' · ')}})},
  {city:'Chandler',get:async(b,days,lim)=>(await queryDated('https://gis.chandleraz.gov/appsanonymous/rest/services/Tolemi/Building_Blocks/MapServer/0','CREATE_DT','PERMIT_NBR,CREATE_DT,PROJECT_NM,PERMIT_TYPE,B1_PER_TYPE,B1_PER_SUB_TYPE,PERMIT_STATUS,DETAIL_DESC,FULL_ADDR,FULL_ADDRESS,PRI_CNTRCT_BUS_NM,JOB_VALUE',env(b),days,lim))
@@ -247,9 +250,9 @@ const PERMIT_SOURCES=[
 ];
 
 const CASE_SOURCES=[
- {city:'Phoenix',get:async(b,days,lim)=>{const fs=await queryDated('https://maps.phoenix.gov/pds/rest/services/ShapePHX/ShapePHX_Application_Points/MapServer/0','CREATED_DATE','NAME,APPLICATION_TYPE,SUBTYPE,STATUS,CREATED_DATE,HEARING_DATE,ADDRESS,EXISTING_ZONING,PROPOSED_ZONING,APARCEL_NAME',env(b),days,lim);
+ {city:'Phoenix',get:async(b,days,lim)=>{const fs=await queryDated('https://maps.phoenix.gov/pds/rest/services/ShapePHX/ShapePHX_Application_Points/MapServer/0','CREATED_DATE','ID,NAME,APPLICATION_TYPE,SUBTYPE,STATUS,CREATED_DATE,HEARING_DATE,ADDRESS,EXISTING_ZONING,PROPOSED_ZONING,APARCEL_NAME',env(b),days,lim);
    const seen=new Set();return fs.filter(f=>{const k=f.attributes.NAME+'|'+f.attributes.APPLICATION_TYPE+'|'+(f.geometry?f.geometry.x.toFixed(5):'');if(seen.has(k))return false;seen.add(k);return true})
-   .map(f=>{const a=f.attributes;return {city:'Phoenix',pt:ptOf(f.geometry),num:a.NAME,type:(a.APPLICATION_TYPE||'Case')+(a.SUBTYPE?' ('+a.SUBTYPE+')':''),status:a.STATUS,dates:[['Filed',fmtDate(a.CREATED_DATE)],realDate(a.HEARING_DATE)&&['Hearing',fmtDate(a.HEARING_DATE)]],zoning:(a.EXISTING_ZONING||a.PROPOSED_ZONING)?(a.EXISTING_ZONING||'?')+' → '+(a.PROPOSED_ZONING||'?'):'',addr:a.ADDRESS,name:a.APARCEL_NAME}})}},
+   .map(f=>{const a=f.attributes;return {city:'Phoenix',pt:ptOf(f.geometry),num:a.NAME,type:(a.APPLICATION_TYPE||'Case')+(a.SUBTYPE?' ('+a.SUBTYPE+')':''),status:a.STATUS,dates:[['Filed',fmtDate(a.CREATED_DATE)],realDate(a.HEARING_DATE)&&['Hearing',fmtDate(a.HEARING_DATE)]],zoning:(a.EXISTING_ZONING||a.PROPOSED_ZONING)?(a.EXISTING_ZONING||'?')+' → '+(a.PROPOSED_ZONING||'?'):'',addr:a.ADDRESS,name:a.APARCEL_NAME,sfid:a.ID}})}},
  {city:'Mesa',get:async(b,days,lim)=>{const cy=cutoffOf(days).getFullYear();
    const fs=await arcArea('https://gis.mesaaz.gov/mesaaz/rest/services/Planning/PlanningCaseHistory/MapServer/0','Year,Case,Status,Site,Existing_Zoning,Request,Description,PZ_MeetingDate,CC_MeetingDate,CC_Decision,Hyperlink',b,'Year >= '+cy,lim);
    return fs.map(f=>{const a=f.attributes;return {city:'Mesa',pt:ptOf(f.geometry),rings:ringsToLatLngs(f.geometry),num:a.Case,type:a.Request||'Case',status:a.Status,dates:[a.PZ_MeetingDate&&['P&Z hearing',fmtDate(a.PZ_MeetingDate)],a.CC_MeetingDate&&['Council',fmtDate(a.CC_MeetingDate)+(a.CC_Decision?' · '+a.CC_Decision:'')]],zoning:a.Existing_Zoning?'Existing '+a.Existing_Zoning:'',addr:a.Site,name:a.Description,link:isLink(a.Hyperlink)?a.Hyperlink.trim():''}})}},
@@ -271,16 +274,20 @@ const PORTAL_NAME={Phoenix:'SHAPE PHX',Tempe:'Tempe Citizen Access',Mesa:'Mesa D
 const lk=(href,html,copy)=>'<a class="lk" href="'+esc(href)+'" target="_blank" rel="noopener"'+(copy?' data-copy="'+esc(copy)+'"':'')+'>'+html+'</a>';
 const mapsURL=(addr,city)=>'https://maps.apple.com/?q='+encodeURIComponent(addr+(city?', '+city+', AZ':''));
 const assessorQ=q=>'https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(q);
-const recLink=(city,num,html)=>num&&PORTAL[city]?lk(PORTAL[city](String(num).trim()),html,String(num).trim()):html;
+const isSfid=id=>/^[A-Za-z0-9]{15,18}$/.test(String(id||''));
+const recLink=(city,num,html,r)=>{if(!num)return html;const n=String(num).trim();
+  if(r&&r.legacy)return lk('https://apps-secure.phoenix.gov/PDD/Search/Permits',html,n);
+  if(city==='Phoenix'&&r&&isSfid(r.sfid))return lk('https://shapephx.phoenix.gov/s/detail/'+r.sfid,html,n);
+  return PORTAL[city]?lk(PORTAL[city](n),html,n):html};
+const portalName=r=>r.legacy?'PDD Online':(PORTAL_NAME[r.city]||'city portal');
 function permitHTML(p){
-  return recLink(p.city,p.num,'<b>'+cityTag(p.city)+' · Permit '+esc(p.num)+'</b><div class="m">Open in '+esc(PORTAL_NAME[p.city]||'city portal')+'</div>')+
+  return recLink(p.city,p.num,'<b>'+cityTag(p.city)+' · Permit '+esc(p.num)+'</b><div class="m">Open in '+esc(portalName(p))+'</div>',p)+
   '<div>'+esc(p.type||'')+'</div>'+
   '<div class="m">'+esc(p.status||'')+' · '+esc(p.dateLabel||'Issued')+' '+fmtDate(p.date)+(p.expires?' · Expires '+fmtDate(p.expires):'')+'</div>'+
   (p.addr?lk(mapsURL(p.addr,p.city),esc(p.addr)):'')+(p.name?'<div>'+esc(String(p.name).trim())+'</div>':'')+
-  (p.scope?'<div class="m">'+esc(p.scope)+'</div>':'')+(p.who?'<div class="m">'+esc(p.who)+'</div>':'')+(p.extra?'<div class="m">'+esc(p.extra)+'</div>':'')+
-  (p.city==='Phoenix'?lk('https://apps-secure.phoenix.gov/PDD/Search/Permits','<span class="m">Older permit? Search PDD Online</span>',String(p.num||'').trim()):'')}
+  (p.scope?'<div class="m">'+esc(p.scope)+'</div>':'')+(p.who?'<div class="m">'+esc(p.who)+'</div>':'')+(p.extra?'<div class="m">'+esc(p.extra)+'</div>':'')}
 function caseHTML(c){
-  return recLink(c.city,c.num,'<b>'+cityTag(c.city)+' · '+esc(c.num)+'</b><div class="m">Open in '+esc(PORTAL_NAME[c.city]||'city portal')+'</div>')+
+  return recLink(c.city,c.num,'<b>'+cityTag(c.city)+' · '+esc(c.num)+'</b><div class="m">Open in '+esc(portalName(c))+'</div>',c)+
   '<div>'+esc(c.type||'Case')+'</div>'+
   '<div class="m">'+esc(c.status||'')+'</div>'+
   (c.dates||[]).filter(Boolean).map(d=>'<div class="m">'+esc(d[0])+': '+esc(d[1])+'</div>').join('')+
@@ -350,6 +357,9 @@ document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');i
 
 /* ---------- parcel selection ---------- */
 let sel=null;function clearSel(){if(sel){map.removeLayer(sel);sel=null}}
+function nearRings(pt,rings,m){if(pip(pt,rings))return true;const k=Math.cos(pt[0]*Math.PI/180),M=111320;
+  for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const ax=(r[j][1]-pt[1])*M*k,ay=(r[j][0]-pt[0])*M,bx=(r[i][1]-pt[1])*M*k,by=(r[i][0]-pt[0])*M;
+    const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0,x=ax+t*dx,y=ay+t*dy;if(x*x+y*y<=m*m)return true}return false}
 function pip(pt,rings){let ins=false;for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const [yi,xi]=r[i],[yj,xj]=r[j];if(((yi>pt[0])!==(yj>pt[0]))&&(pt[1]<(xj-xi)*(pt[0]-yi)/(yj-yi)+xi))ins=!ins}return ins}
 const money=v=>{const n=parseFloat(String(v||'').replace(/[^0-9.]/g,''));return isFinite(n)&&n>0?'$'+n.toLocaleString('en-US',{maximumFractionDigits:0}):'—'};
 const val=v=>(v==null||String(v).trim()==='')?'—':esc(String(v).trim());
@@ -381,20 +391,21 @@ async function showParcel(feature,fly){
   openSheet('info');
   $('copyApn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(apn);toast('APN copied')}catch(e){toast(apn)}});
   // Phoenix zoning at parcel center
-  arc(PHX_PLAN+'/9/query',{geometry:c.lng+','+c.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'ZONING,LABEL1,ZONING_DESIG,DEFIN,URL',returnGeometry:false})
-   .then(d=>{const z=(d.features||[])[0],el=$('phxZ');if(!el)return;if(!z){el.textContent='Outside Phoenix';return}
+  arc(PHX_PLAN+'/9/query',{geometry:c.lng+','+c.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:false})
+   .then(d=>{const f=(d.features||[])[0],el=$('phxZ');if(!el)return;if(!f){el.textContent='Outside Phoenix';return}
+     const z={attributes:{}};for(const k in f.attributes)z.attributes[k.split('.').pop()]=f.attributes[k];
      const t=esc((z.attributes.LABEL1||z.attributes.ZONING||'')+(z.attributes.ZONING_DESIG?' — '+z.attributes.ZONING_DESIG:''));
      el.innerHTML=isLink(z.attributes.URL)?lk(z.attributes.URL.trim(),t):t})
    .catch(()=>{const el=$('phxZ');if(el)el.textContent='Unavailable'});
   // Everything on record for this parcel (no date limit), from whichever cities cover it
-  const pb=sel.getBounds(),juris=String(a.JURISDICTION||'').toUpperCase();
+  const pb=sel.getBounds().pad(0.25),juris=String(a.JURISDICTION||'').toUpperCase();
   const covered=list=>list.some(c=>juris.includes(c.toUpperCase()));
   const fill=(id,html,emptyMsg)=>{const box=$(id);if(!box)return;box.className=html?'':'empty';box.innerHTML=html||esc(emptyMsg)};
   gather(CASE_SOURCES,pb,36500,300).then(({items})=>{
-    const cs=items.filter(c=>(c.pt&&pip(c.pt,rings))||(c.rings&&c.rings.length&&pip([c0.lat,c0.lng],c.rings)));
+    const cs=items.filter(c=>(c.pt&&nearRings(c.pt,rings,8))||(c.rings&&c.rings.length&&pip([c0.lat,c0.lng],c.rings)));
     fill('pCases',cs.map(c=>'<div class="permit">'+caseHTML(c)+'</div>').join(''),covered(['Phoenix','Mesa','Chandler'])?'No zoning or planning cases on record for this parcel.':'No public zoning-case data for '+(a.JURISDICTION||'this area')+' yet.')});
   try{const {items,failed}=await gather(PERMIT_SOURCES,pb,36500,300);
-    const fs=items.filter(p=>p.pt&&pip(p.pt,rings)).sort((x,y)=>(y.date||0)-(x.date||0));
+    const fs=items.filter(p=>p.pt&&nearRings(p.pt,rings,8)).sort((x,y)=>(y.date||0)-(x.date||0));
     fill('pPermits',fs.slice(0,40).map(p=>'<div class="permit">'+permitHTML(p)+'</div>').join(''),
       failed.length?'Permit data didn'+"'"+'t load for '+failed.join(', ')+'.':covered(['Phoenix','Tempe','Mesa','Chandler'])?'No permits on record for this parcel.':'No public permit data for '+(a.JURISDICTION||'this area')+' yet.')}
   catch(e){fill('pPermits','','Permit data unavailable here.')}}
