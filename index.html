@@ -55,6 +55,11 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--acc)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#262c32;text-decoration:none;color:var(--ink);font-size:15px;cursor:pointer}
 .permit{border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+a.lk{color:inherit;text-decoration:none;display:block;border-radius:6px;padding:3px 0;-webkit-tap-highlight-color:rgba(255,210,63,.2)}
+a.lk::after{content:" ›";color:var(--acc);font-weight:600}
+a.lk:active{background:rgba(255,210,63,.12)}
+dd a.lk{display:inline;padding:0}
+.leaflet-popup-content a.lk{color:var(--ink)}
 .permit b{font-size:15px}
 .permit .m{color:var(--mute)}
 .empty{color:var(--mute);font-size:14px}
@@ -256,16 +261,32 @@ const CASE_SOURCES=[
 ];
 
 const cityTag=c=>'<span style="color:'+CITY_COL[c]+'">'+esc(c)+'</span>';
-function permitHTML(p){return '<b>'+cityTag(p.city)+' · Permit '+esc(p.num)+'</b><div>'+esc(p.type||'')+'</div>'+
+// Each city's public records portal. Tapping a record number opens a search for it there
+// and copies the number, so it can be pasted if the portal asks you to search again.
+const ACA=base=>n=>base+'/Cap/GlobalSearchResults.aspx?QueryText='+encodeURIComponent(n);
+const PORTAL={Phoenix:n=>'https://shapephx.phoenix.gov/s/global-search/'+encodeURIComponent(n),
+  Tempe:ACA('https://epermits.tempe.gov/CitizenAccess'),Mesa:ACA('https://aca-prod.accela.com/MESA'),Chandler:ACA('https://aca-prod.accela.com/CHANDLER')};
+const PORTAL_NAME={Phoenix:'SHAPE PHX',Tempe:'Tempe Citizen Access',Mesa:'Mesa DIMES',Chandler:'Chandler Citizen Access'};
+const lk=(href,html,copy)=>'<a class="lk" href="'+esc(href)+'" target="_blank" rel="noopener"'+(copy?' data-copy="'+esc(copy)+'"':'')+'>'+html+'</a>';
+const mapsURL=(addr,city)=>'https://maps.apple.com/?q='+encodeURIComponent(addr+(city?', '+city+', AZ':''));
+const assessorQ=q=>'https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(q);
+const recLink=(city,num,html)=>num&&PORTAL[city]?lk(PORTAL[city](String(num).trim()),html,String(num).trim()):html;
+function permitHTML(p){
+  return recLink(p.city,p.num,'<b>'+cityTag(p.city)+' · Permit '+esc(p.num)+'</b><div class="m">Open in '+esc(PORTAL_NAME[p.city]||'city portal')+'</div>')+
+  '<div>'+esc(p.type||'')+'</div>'+
   '<div class="m">'+esc(p.status||'')+' · '+esc(p.dateLabel||'Issued')+' '+fmtDate(p.date)+(p.expires?' · Expires '+fmtDate(p.expires):'')+'</div>'+
-  (p.addr?'<div>'+esc(p.addr)+'</div>':'')+(p.name?'<div>'+esc(String(p.name).trim())+'</div>':'')+
-  (p.scope?'<div class="m">'+esc(p.scope)+'</div>':'')+(p.who?'<div class="m">'+esc(p.who)+'</div>':'')+(p.extra?'<div class="m">'+esc(p.extra)+'</div>':'')}
-function caseHTML(c){return '<b>'+cityTag(c.city)+' · '+esc(c.num)+'</b><div>'+esc(c.type||'Case')+'</div>'+
+  (p.addr?lk(mapsURL(p.addr,p.city),esc(p.addr)):'')+(p.name?'<div>'+esc(String(p.name).trim())+'</div>':'')+
+  (p.scope?'<div class="m">'+esc(p.scope)+'</div>':'')+(p.who?'<div class="m">'+esc(p.who)+'</div>':'')+(p.extra?'<div class="m">'+esc(p.extra)+'</div>':'')+
+  (p.city==='Phoenix'?lk('https://apps-secure.phoenix.gov/PDD/Search/Permits','<span class="m">Older permit? Search PDD Online</span>',String(p.num||'').trim()):'')}
+function caseHTML(c){
+  return recLink(c.city,c.num,'<b>'+cityTag(c.city)+' · '+esc(c.num)+'</b><div class="m">Open in '+esc(PORTAL_NAME[c.city]||'city portal')+'</div>')+
+  '<div>'+esc(c.type||'Case')+'</div>'+
   '<div class="m">'+esc(c.status||'')+'</div>'+
   (c.dates||[]).filter(Boolean).map(d=>'<div class="m">'+esc(d[0])+': '+esc(d[1])+'</div>').join('')+
-  (c.zoning?'<div>Zoning '+esc(c.zoning)+'</div>':'')+(c.addr?'<div>'+esc(c.addr)+'</div>':'')+
-  (c.name?'<div>'+esc(c.name)+'</div>':'')+(c.scope?'<div class="m">'+esc(c.scope)+'</div>':'')+
-  (c.link?'<div><a href="'+esc(c.link)+'" style="color:var(--acc)">Case documents</a></div>':'')}
+  (c.zoning?'<div>Zoning '+esc(c.zoning)+'</div>':'')+(c.addr?lk(mapsURL(c.addr,c.city),esc(c.addr)):'')+
+  (c.name?(/^AP-\d+$/.test(String(c.name).trim())?recLink(c.city,c.name,'<span class="m">Address record '+esc(c.name)+'</span>'):'<div>'+esc(c.name)+'</div>'):'')+
+  (c.scope?'<div class="m">'+esc(c.scope)+'</div>':'')+
+  (c.link?lk(c.link,'<span style="color:var(--acc)">Case documents</span>'):'')}
 
 // Ask every nearby city at once; collect results and the names of cities that failed.
 async function gather(sources,b,days,lim){
@@ -316,6 +337,10 @@ $('yr').addEventListener('change',e=>setAerial(e.target.value));
 $('days').value=store.get('days2','365');$('days').addEventListener('change',e=>{store.set('days2',e.target.value);loadPermits();loadCases()});
 let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadPermits();loadCases()},250)});
 
+/* ---------- tap a record: copy its number as the link opens ---------- */
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a)return;
+  const n=a.dataset.copy;try{navigator.clipboard.writeText(n).then(()=>toast(n+' copied. Paste it if the portal asks you to search.'),()=>{})}catch(err){}});
+
 /* ---------- sheets ---------- */
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
 function closeSheets(){for(const s of document.querySelectorAll('.sheet'))s.classList.remove('open')}
@@ -333,30 +358,32 @@ async function showParcel(feature,fly){
   sel=L.polygon(rings,{color:'#ff3d7f',weight:3,fillColor:'#ff3d7f',fillOpacity:.12,interactive:false}).addTo(map);
   if(fly)map.fitBounds(sel.getBounds(),{maxZoom:19,paddingBottomRight:[0,window.innerHeight*.45]});
   const apn=a.APN_DASH||a.APN||'';const c=sel.getBounds().getCenter(),c0=c;
-  const acres=a.LAND_SIZE?(a.LAND_SIZE/43560):null;
-  $('infoBody').innerHTML='<div class="sh"><h2>'+val(a.PHYSICAL_ADDRESS||'No site address')+'</h2><button class="x" data-close="info" aria-label="Close">×</button></div>'+
+  const acres=a.LAND_SIZE?(a.LAND_SIZE/43560):null;const asrURL='https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(a.APN||apn)+'&mod=pd';
+  $('infoBody').innerHTML='<div class="sh"><h2>'+(a.PHYSICAL_ADDRESS?lk(mapsURL(a.PHYSICAL_ADDRESS),val(a.PHYSICAL_ADDRESS)):'No site address')+'</h2><button class="x" data-close="info" aria-label="Close">×</button></div>'+
    '<div class="sub">APN '+esc(apn)+(a.JURISDICTION?' · '+esc(a.JURISDICTION):'')+'</div>'+
-   '<div class="row"><a class="btn" href="https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(a.APN||apn)+'&mod=pd">Assessor record</a>'+
+   '<div class="row"><a class="btn" href="'+asrURL+'" target="_blank" rel="noopener">Assessor record</a>'+
    '<button class="btn" id="copyApn">Copy APN</button>'+
    '<a class="btn" href="https://maps.apple.com/?daddr='+c.lat.toFixed(6)+','+c.lng.toFixed(6)+'">Directions</a></div>'+
-   '<dl><dt>Owner</dt><dd>'+val(a.OWNER_NAME)+'</dd>'+
+   '<dl><dt>Owner</dt><dd>'+(a.OWNER_NAME?lk(assessorQ(a.OWNER_NAME),val(a.OWNER_NAME)):'—')+'</dd>'+
    '<dt>Zoning (Assessor)</dt><dd>'+val(a.CITY_ZONING)+'</dd>'+
    '<dt>Zoning (Phoenix)</dt><dd id="phxZ">…</dd>'+
    '<dt>Lot size</dt><dd>'+(a.LAND_SIZE?Math.round(a.LAND_SIZE).toLocaleString()+' sf · '+acres.toFixed(2)+' ac':'—')+'</dd>'+
    '<dt>Year built</dt><dd>'+val(a.CONST_YEAR)+'</dd>'+
    '<dt>Living area</dt><dd>'+(a.LIVING_SPACE?esc(a.LIVING_SPACE)+' sf':'—')+'</dd>'+
    '<dt>Use code</dt><dd>'+val(a.PUC)+'</dd>'+
-   '<dt>Subdivision</dt><dd>'+val(a.SUBNAME)+(a.LOT_NUM?' · Lot '+esc(a.LOT_NUM):'')+'</dd>'+
-   '<dt>Full cash value '+val(a.TAX_YR_CUR)+'</dt><dd>'+money(a.FCV_CUR)+'</dd>'+
-   '<dt>Last sale</dt><dd>'+val(a.SALE_DATE)+(a.SALE_PRICE?' · '+money(a.SALE_PRICE):'')+'</dd>'+
-   '<dt>Mailing address</dt><dd>'+val(a.MAIL_ADDRESS)+'</dd></dl>'+
+   '<dt>Subdivision</dt><dd>'+(a.SUBNAME?lk(assessorQ(a.SUBNAME),val(a.SUBNAME)+(a.LOT_NUM?' · Lot '+esc(a.LOT_NUM):'')):'—')+'</dd>'+
+   '<dt>Full cash value '+val(a.TAX_YR_CUR)+'</dt><dd>'+lk(asrURL,money(a.FCV_CUR))+'</dd>'+
+   '<dt>Last sale</dt><dd>'+lk(asrURL,val(a.SALE_DATE)+(a.SALE_PRICE?' · '+money(a.SALE_PRICE):''))+'</dd>'+
+   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>'+
    '<h3>Zoning &amp; planning cases on this parcel</h3><div id="pCases" class="empty">Loading…</div>'+
    '<h3>Permits on this parcel</h3><div id="pPermits" class="empty">Loading…</div>';
   openSheet('info');
   $('copyApn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(apn);toast('APN copied')}catch(e){toast(apn)}});
   // Phoenix zoning at parcel center
-  arc(PHX_PLAN+'/9/query',{geometry:c.lng+','+c.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'ZONING,LABEL1,ZONING_DESIG,DEFIN',returnGeometry:false})
-   .then(d=>{const z=(d.features||[])[0];$('phxZ').textContent=z?(z.attributes.LABEL1||z.attributes.ZONING||'')+(z.attributes.ZONING_DESIG?' — '+z.attributes.ZONING_DESIG:''):'Outside Phoenix'})
+  arc(PHX_PLAN+'/9/query',{geometry:c.lng+','+c.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'ZONING,LABEL1,ZONING_DESIG,DEFIN,URL',returnGeometry:false})
+   .then(d=>{const z=(d.features||[])[0],el=$('phxZ');if(!el)return;if(!z){el.textContent='Outside Phoenix';return}
+     const t=esc((z.attributes.LABEL1||z.attributes.ZONING||'')+(z.attributes.ZONING_DESIG?' — '+z.attributes.ZONING_DESIG:''));
+     el.innerHTML=isLink(z.attributes.URL)?lk(z.attributes.URL.trim(),t):t})
    .catch(()=>{const el=$('phxZ');if(el)el.textContent='Unavailable'});
   // Everything on record for this parcel (no date limit), from whichever cities cover it
   const pb=sel.getBounds(),juris=String(a.JURISDICTION||'').toUpperCase();
