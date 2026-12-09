@@ -66,6 +66,8 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--acc)}
 .opt input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc)}
 .opt select{background:#262c32;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px}
 #legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:10px}
+#legend2{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:8px}#legend2 i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:0}
+.case{width:13px;height:13px;border:2px solid #111;transform:rotate(45deg);border-radius:2px}
 #legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
 
 /* location dot */
@@ -109,10 +111,11 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--acc)}
   <div class="opt"><label for="lPar">Parcels<small>Assessor boundaries · zoom in to see</small></label><input type="checkbox" id="lPar" checked></div>
   <div class="opt"><label for="lLab">Lot dimensions<small>Assessor lot numbers &amp; dimensions</small></label><input type="checkbox" id="lLab"></div>
   <div class="opt"><label for="lZon">Phoenix zoning<small>City of Phoenix zoning districts</small></label><input type="checkbox" id="lZon"></div>
-  <div class="opt"><label for="lPer">Phoenix permits<small>ShapePHX permits, updated weekly</small></label><input type="checkbox" id="lPer" checked></div>
-  <div class="opt"><label for="days">Permits issued in last</label>
-    <select id="days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option><option value="1825">5 years</option></select></div>
-  <div id="legend"></div>
+  <div class="opt"><label for="lPer">Phoenix permits<small>Issued permits · dots</small></label><input type="checkbox" id="lPer" checked></div>
+  <div class="opt"><label for="lCase">Zoning &amp; planning cases<small>Rezonings, use permits, variances, historic · squares</small></label><input type="checkbox" id="lCase" checked></div>
+  <div class="opt"><label for="days">Show items from the last</label>
+    <select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>1 year</option><option value="1095">3 years</option><option value="1825">5 years</option></select></div>
+  <div id="legend"></div><div id="legend2"></div>
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -120,7 +123,9 @@ h3{font-size:15px;margin:16px 0 6px;color:var(--acc)}
 {
 const MCA='https://gis.mcassessor.maricopa.gov/arcgis/rest/services';
 const PARCELS=MCA+'/Parcels/MapServer/0';
-const PERMITS='https://mapportal.phoenix.gov/pds/rest/services/ShapePHX/ShapePHXPermitsPoints/MapServer/0';
+const PHX_PLAN_='https://maps.phoenix.gov/pub/rest/services/public/Planning_Permit/MapServer';
+const PERMITS=PHX_PLAN_+'/1';
+const CASES='https://maps.phoenix.gov/pds/rest/services/ShapePHX/ShapePHX_Application_Points/MapServer/0';
 const PHX_PLAN='https://maps.phoenix.gov/pub/rest/services/public/Planning_Permit/MapServer';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -197,41 +202,68 @@ async function loadParcels(){
 const permitGroup=L.layerGroup();let permitReq=0;
 const PAL=['#ff5c5c','#4fc3f7','#ffb74d','#81c784','#ce93d8','#f06292','#aed581','#90a4ae'];const typeColor={};
 const colorFor=t=>{t=t||'Other';if(!typeColor[t])typeColor[t]=PAL[Object.keys(typeColor).length%PAL.length];return typeColor[t]};
+const CATS=[['Fire','#ff5c5c',/^FP|FIRE/],['Demolition','#90a4ae',/DEMO/],['Civil / site / right-of-way','#ffb74d',/CIVIL|DRIVEWAY|GRADING|DRAINAGE|PAVING|R\/W|ROW|LANDSCAPE|UTILIT/],['Electrical / solar','#fff176',/ELEC|SOLAR|PV/],['Mechanical / plumbing','#4fc3f7',/MECH|PLUMB|HVAC|GAS|WATER HEATER/],['Pools','#4dd0e1',/POOL|SPA/],['Signs','#ce93d8',/SIGN/],['Residential building','#81c784',/RES|SINGLE|SFR|DWELLING|ADU|ADDITION|PATIO|GARAGE/],['Commercial building','#f06292',/COMM|TENANT|BLDG|BUILDING|SHELL|INTERIOR/]];
+const catOf=a=>{const t=((a.PER_TYPE_DESC||'')+' '+(a.SCOPE_DESC||'')).toUpperCase();for(const c of CATS)if(c[2].test(t))return c;return ['Other','#bdbdbd']};
 const fmtDate=ms=>ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
 const localISO=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const PERMIT_FIELDS='PERMIT_NUMBER,PERMIT_TYPE,PERMIT_TYPE_DESC,PERMIT_NAME,PROJECT,STATUS,PERMIT_ISSUE_DATE,SCOPE,ADDRESS,CONTACT,APN';
-function permitHTML(a){return '<b>'+esc(a.PERMIT_NUMBER)+'</b> · '+esc(a.PERMIT_TYPE_DESC||a.PERMIT_TYPE)+
-  '<div class="m">'+esc(a.STATUS||'')+' · Issued '+fmtDate(a.PERMIT_ISSUE_DATE)+'</div>'+
-  (a.ADDRESS?'<div>'+esc(a.ADDRESS)+'</div>':'')+
-  (a.PERMIT_NAME||a.PROJECT?'<div>'+esc(a.PERMIT_NAME||a.PROJECT)+'</div>':'')+
-  (a.SCOPE?'<div class="m">'+esc(a.SCOPE)+'</div>':'')}
-async function queryPermits(geomEnv,days,limit){
+const PERMIT_FIELDS='PER_NUM,PER_TYPE,PER_TYPE_DESC,PERMIT_NAME,PROJECT,PERMIT_STAT,PER_ISSUE_DATE,PER_EXPIRE_DATE,SCOPE_DESC,STREET_FULL_NAME,PROFESS_NAME';
+function permitHTML(a){return '<b>Permit '+esc(a.PER_NUM)+'</b> · '+esc(a.PER_TYPE_DESC||a.PER_TYPE)+
+  '<div class="m">'+esc(a.PERMIT_STAT||'')+' · Issued '+fmtDate(a.PER_ISSUE_DATE)+(a.PER_EXPIRE_DATE?' · Expires '+fmtDate(a.PER_EXPIRE_DATE):'')+'</div>'+
+  (a.STREET_FULL_NAME?'<div>'+esc(a.STREET_FULL_NAME)+'</div>':'')+
+  (a.PERMIT_NAME?'<div>'+esc(String(a.PERMIT_NAME).trim())+'</div>':'')+
+  (a.SCOPE_DESC?'<div class="m">'+esc(a.SCOPE_DESC)+'</div>':'')+
+  (a.PROFESS_NAME?'<div class="m">'+esc(a.PROFESS_NAME)+'</div>':'')+
+  (a.PROJECT?'<div class="m">Project '+esc(a.PROJECT)+'</div>':'')}
+const realDate=ms=>ms&&new Date(ms).getFullYear()>1950;
+function caseHTML(a){return '<b>'+esc(a.NAME)+'</b> · '+esc(a.APPLICATION_TYPE||'Case')+(a.SUBTYPE?' ('+esc(a.SUBTYPE)+')':'')+
+  '<div class="m">'+esc(a.STATUS||'')+' · Filed '+fmtDate(a.CREATED_DATE)+'</div>'+
+  (realDate(a.HEARING_DATE)?'<div>Hearing '+fmtDate(a.HEARING_DATE)+'</div>':'')+
+  (a.EXISTING_ZONING||a.PROPOSED_ZONING?'<div>Zoning '+esc(a.EXISTING_ZONING||'?')+' → '+esc(a.PROPOSED_ZONING||'?')+'</div>':'')+
+  (a.ADDRESS?'<div>'+esc(a.ADDRESS)+'</div>':'')+(a.APARCEL_NAME?'<div class="m">'+esc(a.APARCEL_NAME)+'</div>':'')}
+async function queryDated(url,dateField,fields,geomEnv,days,limit){
   const cutoff=new Date();cutoff.setDate(cutoff.getDate()-days);
-  const base={geometry:geomEnv,geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:PERMIT_FIELDS,returnGeometry:true,outSR:4326,orderByFields:'PERMIT_ISSUE_DATE DESC',resultRecordCount:limit};
-  try{return (await arc(PERMITS+'/query',{...base,where:"PERMIT_ISSUE_DATE >= DATE '"+localISO(cutoff)+"'"})).features||[]}
-  catch(e){const f=(await arc(PERMITS+'/query',{...base,where:'1=1'})).features||[];return f.filter(x=>x.attributes.PERMIT_ISSUE_DATE>=cutoff.getTime())}}
+  const base={geometry:geomEnv,geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:true,outSR:4326,orderByFields:dateField+' DESC',resultRecordCount:limit};
+  try{return (await arc(url+'/query',{...base,where:dateField+" >= DATE '"+localISO(cutoff)+"'"})).features||[]}
+  catch(e){const f=(await arc(url+'/query',{...base,where:dateField+' IS NOT NULL'})).features||[];return f.filter(x=>x.attributes[dateField]>=cutoff.getTime())}}
+const queryPermits=(g,d,l)=>queryDated(PERMITS,'PER_ISSUE_DATE',PERMIT_FIELDS,g,d,l);
+const queryCases=async(g,d,l)=>{const fs=await queryDated(CASES,'CREATED_DATE','NAME,APPLICATION_TYPE,SUBTYPE,STATUS,CREATED_DATE,HEARING_DATE,ADDRESS,EXISTING_ZONING,PROPOSED_ZONING,APARCEL_NAME,APARCEL_APN',g,d,l);
+  const seen=new Set();return fs.filter(f=>{const k=f.attributes.NAME+'|'+f.attributes.APPLICATION_TYPE+'|'+(f.geometry?f.geometry.x.toFixed(5):'');if(seen.has(k))return false;seen.add(k);return true})};
 async function loadPermits(){
   if(!map.hasLayer(permitGroup))return;permitGroup.clearLayers();
   if(map.getZoom()<15){renderLegend();return}
   const id=++permitReq;
   try{const fs=await queryPermits(env(map.getBounds()),+$('days').value,500);if(id!==permitReq)return;
     fs.forEach(f=>{const g=f.geometry;if(!g)return;const a=f.attributes;
-      L.circleMarker([g.y,g.x],{radius:7,color:'#111',weight:1.5,fillColor:colorFor(a.PERMIT_TYPE_DESC||a.PERMIT_TYPE),fillOpacity:.95}).bindPopup(permitHTML(a),{maxWidth:280}).addTo(permitGroup)});
+      L.circleMarker([g.y,g.x],{radius:7,color:'#111',weight:1.5,fillColor:catOf(a)[1],fillOpacity:.95}).bindPopup(permitHTML(a),{maxWidth:280}).addTo(permitGroup)});
     renderLegend(fs);if(!fs.length)toast('No permits in this view for that time range.')}
   catch(e){toast('Phoenix permit data didn'+"'"+'t load: '+e.message,4000)}}
 function renderLegend(fs){const L2=$('legend');if(!fs||!fs.length){L2.innerHTML=map.getZoom()<15?'<span>Zoom in to load permits.</span>':'';return}
-  const types=[...new Set(fs.map(f=>f.attributes.PERMIT_TYPE_DESC||f.attributes.PERMIT_TYPE||'Other'))];
-  L2.innerHTML=types.map(t=>'<span><i style="background:'+colorFor(t)+'"></i>'+esc(t)+'</span>').join('')}
+  const cats=new Map();fs.forEach(f=>{const c=catOf(f.attributes);cats.set(c[0],c[1])});
+  L2.innerHTML='<span>Permits:</span>'+[...cats].map(([n,c])=>'<span><i style="background:'+c+'"></i>'+esc(n)+'</span>').join('')}
+
+/* ---------- zoning & planning cases ---------- */
+const caseGroup=L.layerGroup();let caseReq=0;
+const proposedZoning=new ExportLayer(PHX_PLAN_,'2',{opacity:.6,minZoom:12});
+async function loadCases(){
+  if(!map.hasLayer(caseGroup))return;caseGroup.clearLayers();
+  if(map.getZoom()<14){$('legend2').innerHTML='<span>Zoom in to load zoning cases.</span>';return}
+  const id=++caseReq;
+  try{const fs=await queryCases(env(map.getBounds()),+$('days').value,500);if(id!==caseReq)return;
+    fs.forEach(f=>{const g=f.geometry;if(!g)return;const a=f.attributes,col=colorFor(a.APPLICATION_TYPE||'Case');
+      L.marker([g.y,g.x],{icon:L.divIcon({className:'',html:'<div class="case" style="background:'+col+'"></div>',iconSize:[13,13],iconAnchor:[7,7]})}).bindPopup(caseHTML(a),{maxWidth:280}).addTo(caseGroup)});
+    const types=[...new Set(fs.map(f=>f.attributes.APPLICATION_TYPE||'Case'))];
+    $('legend2').innerHTML=types.length?'<span>Cases:</span>'+types.map(t=>'<span><i class="case" style="background:'+colorFor(t)+';width:9px;height:9px;border-width:1px"></i>'+esc(t)+'</span>').join(''):'<span>No zoning cases in this view.</span>'}
+  catch(e){toast('Zoning case data didn'+"'"+'t load: '+e.message,4000)}}
 
 /* ---------- layer toggles ---------- */
-const toggles={lRef:refLayer,lPar:parcelGroup,lLab:labelLayer,lZon:zoningLayer,lPer:permitGroup};
+const toggles={lRef:refLayer,lPar:parcelGroup,lLab:labelLayer,lZon:zoningLayer,lPer:permitGroup,lCase:caseGroup};
 for(const [id,layer] of Object.entries(toggles)){
   const el=$(id);el.checked=store.get(id,el.checked);
-  const apply=()=>{if(el.checked){layer.addTo(map)}else{map.removeLayer(layer);if(id==='lPar'&&map.hasLayer(parcelImg))map.removeLayer(parcelImg)}store.set(id,el.checked);if(id==='lPar')loadParcels();if(id==='lPer')loadPermits()};
+  const apply=()=>{if(el.checked){layer.addTo(map)}else{map.removeLayer(layer);if(id==='lPar'&&map.hasLayer(parcelImg))map.removeLayer(parcelImg)}store.set(id,el.checked);if(id==='lPar')loadParcels();if(id==='lPer')loadPermits();if(id==='lCase'){loadCases();if(el.checked)proposedZoning.addTo(map);else map.removeLayer(proposedZoning)}};
   el.addEventListener('change',apply);apply()}
 $('yr').addEventListener('change',e=>setAerial(e.target.value));
-$('days').value=store.get('days','90');$('days').addEventListener('change',e=>{store.set('days',e.target.value);loadPermits()});
-let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadPermits()},250)});
+$('days').value=store.get('days2','365');$('days').addEventListener('change',e=>{store.set('days2',e.target.value);loadPermits();loadCases()});
+let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadPermits();loadCases()},250)});
 
 /* ---------- sheets ---------- */
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
@@ -267,6 +299,7 @@ async function showParcel(feature,fly){
    '<dt>Full cash value '+val(a.TAX_YR_CUR)+'</dt><dd>'+money(a.FCV_CUR)+'</dd>'+
    '<dt>Last sale</dt><dd>'+val(a.SALE_DATE)+(a.SALE_PRICE?' · '+money(a.SALE_PRICE):'')+'</dd>'+
    '<dt>Mailing address</dt><dd>'+val(a.MAIL_ADDRESS)+'</dd></dl>'+
+   '<h3>Zoning &amp; planning cases on this parcel</h3><div id="pCases" class="empty">Loading…</div>'+
    '<h3>Phoenix permits on this parcel</h3><div id="pPermits" class="empty">Loading…</div>';
   openSheet('info');
   $('copyApn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(apn);toast('APN copied')}catch(e){toast(apn)}});
@@ -274,6 +307,9 @@ async function showParcel(feature,fly){
   arc(PHX_PLAN+'/9/query',{geometry:c.lng+','+c.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'ZONING,LABEL1,ZONING_DESIG,DEFIN',returnGeometry:false})
    .then(d=>{const z=(d.features||[])[0];$('phxZ').textContent=z?(z.attributes.LABEL1||z.attributes.ZONING||'')+(z.attributes.ZONING_DESIG?' — '+z.attributes.ZONING_DESIG:''):'Outside Phoenix'})
    .catch(()=>{const el=$('phxZ');if(el)el.textContent='Unavailable'});
+  queryCases(env(sel.getBounds()),36500,200).then(cs=>{cs=cs.filter(f=>f.geometry&&pip([f.geometry.y,f.geometry.x],rings));const box=$('pCases');if(!box)return;
+    box.className=cs.length?'':'empty';box.innerHTML=cs.length?cs.map(f=>'<div class="permit">'+caseHTML(f.attributes)+'</div>').join(''):'No Phoenix zoning or planning cases on this parcel.'})
+   .catch(()=>{const box=$('pCases');if(box)box.textContent='Case data unavailable here.'});
   // All permits (no date limit) whose point falls inside this parcel
   try{const fs=(await queryPermits(env(sel.getBounds()),36500,200)).filter(f=>f.geometry&&pip([f.geometry.y,f.geometry.x],rings));
     const box=$('pPermits');if(!box)return;
