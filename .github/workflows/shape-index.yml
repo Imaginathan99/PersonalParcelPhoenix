@@ -1,0 +1,31 @@
+# Rebuilds data/shape/ (Phoenix address -> SHAPE PHX address page) from the portal's public sitemap
+# every Monday, so new addresses get a direct "All permits & complaints in SHAPE PHX" link.
+name: Refresh SHAPE PHX address index
+
+on:
+  schedule:
+    - cron: '17 11 * * 1'   # Mondays 11:17 UTC (4:17 AM Phoenix)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build index
+        shell: pwsh
+        run: ./tools/build-shape-index.ps1
+      - name: Commit if changed
+        run: |
+          git add -A data/shape
+          if git diff --cached --quiet -- data/shape ':!data/shape/meta.json'; then
+            echo "No address changes"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh SHAPE PHX address index"
+          git push
