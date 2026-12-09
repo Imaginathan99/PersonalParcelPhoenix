@@ -264,7 +264,8 @@ const cityTag=c=>'<span style="color:'+CITY_COL[c]+'">'+esc(c)+'</span>';
 // Each city's public records portal. Tapping a record number opens a search for it there
 // and copies the number, so it can be pasted if the portal asks you to search again.
 const ACA=base=>n=>base+'/Cap/GlobalSearchResults.aspx?QueryText='+encodeURIComponent(n);
-const PORTAL={Phoenix:n=>'https://shapephx.phoenix.gov/s/global-search/'+encodeURIComponent(n),
+// SHAPE PHX has no public search-by-URL, so open its home page; the number is copied for its search box.
+const PORTAL={Phoenix:n=>'https://shapephx.phoenix.gov/s/',
   Tempe:ACA('https://epermits.tempe.gov/CitizenAccess'),Mesa:ACA('https://aca-prod.accela.com/MESA'),Chandler:ACA('https://aca-prod.accela.com/CHANDLER')};
 const PORTAL_NAME={Phoenix:'SHAPE PHX',Tempe:'Tempe Citizen Access',Mesa:'Mesa DIMES',Chandler:'Chandler Citizen Access'};
 const lk=(href,html,copy)=>'<a class="lk" href="'+esc(href)+'" target="_blank" rel="noopener"'+(copy?' data-copy="'+esc(copy)+'"':'')+'>'+html+'</a>';
@@ -339,7 +340,7 @@ let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels(
 
 /* ---------- tap a record: copy its number as the link opens ---------- */
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a)return;
-  const n=a.dataset.copy;try{navigator.clipboard.writeText(n).then(()=>toast(n+' copied. Paste it if the portal asks you to search.'),()=>{})}catch(err){}});
+  const n=a.dataset.copy;try{navigator.clipboard.writeText(n).then(()=>toast(n+' copied. In the portal, tap Search and paste it.',5000),()=>{})}catch(err){}});
 
 /* ---------- sheets ---------- */
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
