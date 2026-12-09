@@ -122,7 +122,7 @@ dd a.lk{display:inline;padding:0}
   <div class="opt"><label for="days">Show items from the last</label>
     <select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>1 year</option><option value="1095">3 years</option><option value="1825">5 years</option></select></div>
   <div id="legend"></div><div id="legend2"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version 2026-12-08e · SHAPE PHX permits + nearby</p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-08f</span></p>
   <p class="sub" style="margin-top:12px">Other cities (Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear, Avondale) don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -212,7 +212,7 @@ const PAL=['#ff5c5c','#4fc3f7','#ffb74d','#81c784','#ce93d8','#f06292','#aed581'
 const colorFor=t=>{t=t||'Other';if(!typeColor[t])typeColor[t]=PAL[Object.keys(typeColor).length%PAL.length];return typeColor[t]};
 const CATS=[['Fire','#ff5c5c',/^FP|FIRE/],['Demolition','#90a4ae',/DEMO/],['Civil / site / right-of-way','#ffb74d',/CIVIL|DRIVEWAY|GRADING|DRAINAGE|PAVING|R\/W|ROW|RIGHT OF WAY|ENCROACH|LANDSCAPE|UTILIT/],['Electrical / solar','#fff176',/ELEC|SOLAR|PV/],['Mechanical / plumbing','#4fc3f7',/MECH|PLUMB|HVAC|GAS|WATER HEATER/],['Pools','#4dd0e1',/POOL|SPA/],['Signs','#ce93d8',/SIGN/],['Residential building','#81c784',/RES|SINGLE|SFR|DWELLING|ADU|ADDITION|PATIO|GARAGE/],['Commercial building','#f06292',/COMM|TENANT|BLDG|BUILDING|SHELL|INTERIOR/]];
 const catOf=p=>{const t=((p.type||'')+' '+(p.cat||'')+' '+(p.scope||'')).toUpperCase();for(const c of CATS)if(c[2].test(t))return c;return ['Other','#bdbdbd']};
-const fmtDate=ms=>ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
+const fmtDate=ms=>ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',...(ms%86400000===0?{timeZone:'UTC'}:{})}):'—';
 const localISO=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const realDate=ms=>ms&&new Date(ms).getFullYear()>1950;
 const cutoffOf=days=>{const d=new Date();d.setDate(d.getDate()-days);return d};
@@ -285,7 +285,7 @@ const portalName=r=>r.legacy?'PDD Online':(PORTAL_NAME[r.city]||'city portal');
 function permitHTML(p){
   return recLink(p.city,p.num,'<b>'+cityTag(p.city)+' · Permit '+esc(p.num)+'</b><div class="m">Open in '+esc(portalName(p))+'</div>',p)+
   '<div>'+esc(p.type||'')+'</div>'+
-  '<div class="m">'+esc(p.status||'')+' · '+esc(p.dateLabel||'Issued')+' '+fmtDate(p.date)+(p.expires?' · Expires '+fmtDate(p.expires):'')+'</div>'+
+  '<div class="m">'+(p.status&&p.status!==(p.dateLabel||'Issued')?esc(p.status)+' · ':'')+esc(p.dateLabel||'Issued')+' '+fmtDate(p.date)+(p.expires?' · Expires '+fmtDate(p.expires):'')+'</div>'+
   (p.addr?lk(mapsURL(p.addr,p.city),esc(p.addr)):'')+(p.name?'<div>'+esc(String(p.name).trim())+'</div>':'')+
   (p.scope?'<div class="m">'+esc(p.scope)+'</div>':'')+(p.who?'<div class="m">'+esc(p.who)+'</div>':'')+(p.extra?'<div class="m">'+esc(p.extra)+'</div>':'')}
 function caseHTML(c){
@@ -350,6 +350,12 @@ let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels(
 /* ---------- tap a record: copy its number as the link opens ---------- */
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a)return;
   const n=a.dataset.copy;try{navigator.clipboard.writeText(n).then(()=>toast(n+' copied. In the portal, tap Search and paste it.',5000),()=>{})}catch(err){}});
+
+/* ---------- self-update: home-screen apps can hold an old copy; reload when a newer one is published ---------- */
+async function checkUpdate(){try{const r=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});const t=await r.text();
+  const m=/id="vnum">([^<]+)</.exec(t),cur=$('vnum').textContent;
+  if(m&&m[1]>cur){toast('Updating to the latest version…');setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(m[1])),700)}}catch(e){}}
+checkUpdate();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 
 /* ---------- sheets ---------- */
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
