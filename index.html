@@ -36,6 +36,22 @@ button,input,select{font:inherit;color:inherit}
 #side{position:fixed;z-index:1000;right:10px;bottom:calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:10px}
 #locBtn.on{color:var(--blue);border-color:var(--blue)}
 #locBtn.follow{background:var(--blue);color:#fff}
+#side .ib.act{background:var(--acc);color:#111;border-color:var(--acc)}
+
+/* multi-select & measure panel */
+#tool{position:fixed;z-index:1001;left:10px;right:66px;bottom:calc(env(safe-area-inset-bottom) + 24px);background:rgba(29,34,39,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:10px 12px;max-height:42vh;overflow:auto;font-size:14px;line-height:1.4}
+#tool[hidden]{display:none}
+#tool b{font-size:15px}
+#tool .m{color:var(--mute)}
+#tool .row{margin:8px 0 0;flex-wrap:nowrap}
+#tool .btn{min-height:40px;flex:1;padding:0 6px;font-size:14px}
+#tool details{margin-top:6px}#tool summary{color:var(--acc);cursor:pointer;padding:4px 0}
+#tool ol{margin:4px 0 0;padding-left:20px}
+.dimw{pointer-events:none!important}
+.dimw span{position:absolute;transform:translate(-50%,-50%);background:rgba(0,0,0,.8);color:#fff;font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px;white-space:nowrap}
+.vtx{border-radius:50%}
+.vtx::after{content:"";position:absolute;left:8px;top:8px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #00a8bf}
+.vtx.first::after{background:#00e5ff;border-color:#fff}
 
 /* toast */
 #toast{position:fixed;z-index:1002;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);background:rgba(0,0,0,.82);color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
@@ -100,9 +116,13 @@ dd a.lk{display:inline;padding:0}
 <div id="results"></div>
 
 <div id="side">
+  <button class="ib" id="multiBtn" aria-label="Select several parcels" title="Select several parcels"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="1.5"/><rect x="10" y="10" width="11" height="11" rx="1.5"/></svg></button>
+  <button class="ib" id="measBtn" aria-label="Measure distance" title="Measure distance"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/></svg></button>
   <button class="ib" id="locBtn" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></button>
 </div>
 <div id="toast" role="status"></div>
+<div id="tool" hidden aria-live="polite"><div id="toolTxt"></div>
+  <div class="row"><button class="btn" id="tUndo">Undo</button><button class="btn" id="tClear">Clear</button><button class="btn" id="tCopy">Copy</button><button class="btn" id="tDone" style="border-color:var(--acc)">Done</button></div></div>
 
 <section class="sheet" id="info" aria-label="Parcel details">
   <div class="grab"></div>
@@ -123,7 +143,7 @@ dd a.lk{display:inline;padding:0}
   <div class="opt"><label for="days">Show items from the last</label>
     <select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>1 year</option><option value="1095">3 years</option><option value="1825">5 years</option></select></div>
   <div id="legend"></div><div id="legend2"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-09c</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-09d</span></p>
   <p class="sub" style="margin-top:12px">Other cities (Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear, Avondale) don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -372,7 +392,7 @@ $('layersBtn').addEventListener('click',()=>$('layers').classList.contains('open
 document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c){closeSheets();if(c.dataset.close==='info')clearSel()}});
 
 /* ---------- parcel selection ---------- */
-let sel=null;function clearSel(){if(sel){map.removeLayer(sel);sel=null}}
+let sel=null,selFeature=null;function clearSel(){if(sel){map.removeLayer(sel);sel=null}selFeature=null}
 function distRings(pt,rings){if(pip(pt,rings))return 0;const k=Math.cos(pt[0]*Math.PI/180),M=111320;let best=Infinity;
   for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const ax=(r[j][1]-pt[1])*M*k,ay=(r[j][0]-pt[0])*M,bx=(r[i][1]-pt[1])*M*k,by=(r[i][0]-pt[0])*M;
     const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0,x=ax+t*dx,y=ay+t*dy;best=Math.min(best,Math.hypot(x,y))}return best}
@@ -398,7 +418,7 @@ async function shapeAddressId(a){
   catch(e){delete shapeShards[key];return null}}
 
 async function showParcel(feature,fly){
-  const a=feature.attributes,rings=ringsToLatLngs(feature.geometry);clearSel();
+  const a=feature.attributes,rings=ringsToLatLngs(feature.geometry);clearSel();selFeature=feature;
   sel=L.polygon(rings,{color:'#ff3d7f',weight:3,fillColor:'#ff3d7f',fillOpacity:.12,interactive:false}).addTo(map);
   if(fly)map.fitBounds(sel.getBounds(),{maxZoom:19,paddingBottomRight:[0,window.innerHeight*.45]});
   const apn=a.APN_DASH||a.APN||'';const c=sel.getBounds().getCenter(),c0=c;
@@ -454,12 +474,116 @@ async function showParcel(feature,fly){
 
 map.on('click',async e=>{
   $('results').style.display='none';
+  if(mode==='measure'){if(mClosed)toast('Shape is closed. Tap Undo to reopen it, or Clear to start over.',3500);else addMeasurePt(e.latlng);return}
   if(map.getZoom()<15){toast('Zoom in closer to pick a parcel');return}
+  const inMulti=mode==='multi';
   try{const d=await arc(PARCELS+'/query',{geometry:e.latlng.lng+','+e.latlng.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,geometryPrecision:6});
     const fs=(d.features||[]).sort((x,y)=>(x.attributes.FLOOR||0)-(y.attributes.FLOOR||0));
     if(!fs.length){toast('No parcel here');return}
+    if(inMulti){if(mode==='multi')togglePick(fs[0]);return}
+    if(mode)return;
     showParcel(fs[0],false);if(fs.length>1)toast(fs.length+' stacked parcels here (condos/floors). Showing the first.')}
   catch(err){toast('Assessor data didn'+"'"+'t load: '+err.message,4000)}});
+
+/* ---------- tools: select several parcels, and measure ---------- */
+let mode=null;
+const FT=3.28084;
+const ftTxt=m=>{const f=m*FT;return f>=5280?(f/5280).toFixed(2)+' mi':f.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})+' ft'};
+const sfTxt=m2=>{const f=m2*FT*FT;return Math.round(f).toLocaleString('en-US')+' sf · '+(f/43560).toFixed(3)+' ac'};
+const dimLabel=(ll,text,group)=>L.marker(ll,{icon:L.divIcon({className:'dimw',html:'<span>'+esc(text)+'</span>',iconSize:[0,0]}),interactive:false,keyboard:false}).addTo(group);
+// Local flat projection in meters around a point (accurate to well under 0.1% across a neighborhood).
+function planar(lat0,lng0){const p=lat0*Math.PI/180,mx=111412.84*Math.cos(p)-93.5*Math.cos(3*p),my=111132.92-559.82*Math.cos(2*p)+1.175*Math.cos(4*p);
+  return {fwd:q=>[(q[1]-lng0)*mx,(q[0]-lat0)*my],inv:q=>[lat0+q[1]/my,lng0+q[0]/mx]}}
+const ringArea=r=>{let s=0;for(let i=0,j=r.length-1;i<r.length;j=i++)s+=r[j][0]*r[i][1]-r[i][0]*r[j][1];return s/2};
+const segInfo=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2:0,tc=Math.max(0,Math.min(1,t));return [Math.hypot(a[0]+tc*dx-p[0],a[1]+tc*dy-p[1]),t]};
+
+/* Outer boundary of several parcels: drop the lot lines they share, then join straight runs (and gentle curves) into single lot lines. */
+function lotOutline(parcels){
+  const f0=parcels[0].rings[0][0],P=planar(f0[0],f0[1]),TOL=0.4,ANG=4*Math.PI/180;
+  const polys=parcels.map(p=>p.rings.map(r=>r.map(P.fwd)));
+  const E=polys.map(rs=>{const out=[];rs.forEach(r=>{for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];if(Math.hypot(b[0]-a[0],b[1]-a[1])>0.01)out.push([a,b])}});return out});
+  let area=0;polys.forEach(rs=>{area+=Math.abs(rs.reduce((s,r)=>s+ringArea(r),0))});
+  const segs=[];
+  E.forEach((es,i)=>es.forEach(([a,b])=>{
+    // Split at the neighbors' corners so a partly shared line keeps its unshared piece.
+    const ts=[0,1];
+    polys.forEach((rs,k)=>{if(k!==i)rs.forEach(r=>r.forEach(v=>{const [d,t]=segInfo(v,a,b);if(d<TOL&&t>0.001&&t<0.999)ts.push(t)}))});
+    ts.sort((x,y)=>x-y);
+    for(let j=0;j<ts.length-1;j++){if(ts[j+1]-ts[j]<1e-6)continue;
+      const p=[a[0]+(b[0]-a[0])*ts[j],a[1]+(b[1]-a[1])*ts[j]],q=[a[0]+(b[0]-a[0])*ts[j+1],a[1]+(b[1]-a[1])*ts[j+1]],m=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+      if(!E.some((es2,k)=>k!==i&&es2.some(([c,d])=>segInfo(m,c,d)[0]<TOL)))segs.push([p,q])}}));
+  const N=[],nid=p=>{for(let i=0;i<N.length;i++)if(Math.hypot(N[i][0]-p[0],N[i][1]-p[1])<TOL)return i;N.push(p);return N.length-1};
+  const ed=segs.map(([p,q])=>({u:nid(p),v:nid(q),len:Math.hypot(q[0]-p[0],q[1]-p[1]),used:false})).filter(e=>e.u!==e.v);
+  const adj=N.map(()=>[]);ed.forEach((e,i)=>{adj[e.u].push(i);adj[e.v].push(i)});
+  const other=(e,n)=>e.u===n?e.v:e.u,dir=(a,b)=>Math.atan2(N[b][1]-N[a][1],N[b][0]-N[a][0]);
+  const straight=n=>{if(adj[n].length!==2)return false;const p=other(ed[adj[n][0]],n),q=other(ed[adj[n][1]],n);let d=Math.abs(dir(p,n)-dir(n,q));if(d>Math.PI)d=2*Math.PI-d;return d<ANG};
+  const walk=(s,ei)=>{const pts=[s];let n=s,len=0;for(;;){const e=ed[ei];e.used=true;len+=e.len;n=other(e,n);pts.push(n);if(n===s||!straight(n))break;const nx=adj[n].find(i=>!ed[i].used);if(nx==null)break;ei=nx}return {pts:pts.map(i=>N[i]),len}};
+  const lines=[];
+  N.forEach((_,n)=>{if(!straight(n))adj[n].forEach(ei=>{if(!ed[ei].used)lines.push(walk(n,ei))})});
+  ed.forEach((e,ei)=>{if(!e.used)lines.push(walk(e.u,ei))});
+  const mid=(pts,len)=>{let h=len/2;for(let i=1;i<pts.length;i++){const s=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(h<=s){const t=s?h/s:0;return [pts[i-1][0]+t*(pts[i][0]-pts[i-1][0]),pts[i-1][1]+t*(pts[i][1]-pts[i-1][1])]}h-=s}return pts[pts.length-1]};
+  return {area,perimeter:lines.reduce((s,l)=>s+l.len,0),lines:lines.map(l=>({len:l.len,latlngs:l.pts.map(P.inv),mid:P.inv(mid(l.pts,l.len))}))}}
+
+const pLayer=L.layerGroup().addTo(map);let picked=[],pOut=null;
+function togglePick(f){const a=f.attributes,key=a.APN||a.OBJECTID,i=picked.findIndex(p=>p.key===key);
+  if(i>=0)picked.splice(i,1);else picked.push({key,f,rings:ringsToLatLngs(f.geometry)});drawPicked()}
+function drawPicked(){pLayer.clearLayers();pOut=null;
+  picked.forEach(p=>L.polygon(p.rings,{color:'#ff3d7f',weight:1,dashArray:'4 4',fillColor:'#ff3d7f',fillOpacity:.22,interactive:false}).addTo(pLayer));
+  if(picked.length){pOut=lotOutline(picked);
+    pOut.lines.forEach(l=>{L.polyline(l.latlngs,{color:'#00e5ff',weight:3,interactive:false}).addTo(pLayer);if(l.len*FT>=1)dimLabel(l.mid,ftTxt(l.len),pLayer)})}
+  renderTool()}
+
+const mLayer=L.layerGroup().addTo(map),mDraw=L.layerGroup().addTo(map);let mPts=[],mClosed=false;
+function addMeasurePt(ll){const first=!mPts.length;
+  const m=L.marker(ll,{icon:L.divIcon({className:'vtx'+(first?' first':''),iconSize:[30,30]}),draggable:true,autoPan:false,keyboard:false}).addTo(mLayer);
+  m.on('drag',drawMeasure);
+  m.on('click',()=>{if(m===mPts[0]&&mPts.length>=3&&!mClosed){mClosed=true;drawMeasure()}});
+  mPts.push(m);drawMeasure()}
+const mPath=()=>{const ll=mPts.map(m=>m.getLatLng());return mClosed?ll.concat([ll[0]]):ll};
+const mTotal=()=>{const p=mPath();let s=0;for(let i=1;i<p.length;i++)s+=map.distance(p[i-1],p[i]);return s};
+const mArea=()=>{const ll=mPts.map(m=>m.getLatLng()),P=planar(ll[0].lat,ll[0].lng);return Math.abs(ringArea(ll.map(x=>P.fwd([x.lat,x.lng]))))};
+function drawMeasure(){mDraw.clearLayers();const p=mPath();
+  if(p.length>1){
+    if(mClosed)L.polygon(p,{stroke:false,fillColor:'#00e5ff',fillOpacity:.15,interactive:false}).addTo(mDraw);
+    L.polyline(p,{color:'#00e5ff',weight:3,interactive:false}).addTo(mDraw);
+    for(let i=1;i<p.length;i++)dimLabel(L.latLng((p[i-1].lat+p[i].lat)/2,(p[i-1].lng+p[i].lng)/2),ftTxt(map.distance(p[i-1],p[i])),mDraw)}
+  renderTool()}
+
+function renderTool(){const T=$('toolTxt');
+  if(mode==='multi'){const n=picked.length;
+    if(!n){T.innerHTML='<b>Select parcels</b><br><span class="m">Tap parcels to add them. Tap one again to remove it.</span>';return}
+    const asr=picked.every(p=>+p.f.attributes.LAND_SIZE>0)?picked.reduce((s,p)=>s+(+p.f.attributes.LAND_SIZE),0):0;
+    T.innerHTML='<b>'+n+' parcel'+(n>1?'s':'')+' · '+sfTxt(pOut.area)+'</b>'+
+      '<br>Perimeter '+ftTxt(pOut.perimeter)+' · '+pOut.lines.length+' lot line'+(pOut.lines.length===1?'':'s')+
+      (asr?'<br><span class="m">Assessor lot sizes add up to '+Math.round(asr).toLocaleString('en-US')+' sf · '+(asr/43560).toFixed(3)+' ac. The area above is measured from the mapped lines.</span>':'')+
+      '<details><summary>Parcels</summary><ol>'+picked.map(p=>'<li>'+esc(String(p.f.attributes.PHYSICAL_ADDRESS||'No address').replace(/\s+/g,' '))+' <span class="m">· '+esc(p.f.attributes.APN_DASH||p.f.attributes.APN||'')+'</span></li>').join('')+'</ol></details>'}
+  else if(mode==='measure'){const n=mPts.length;
+    if(!n)T.innerHTML='<b>Measure</b><br><span class="m">Tap the map to drop points.</span>';
+    else if(n===1)T.innerHTML='<b>Measure</b><br><span class="m">Tap another point.</span>';
+    else if(mClosed)T.innerHTML='<b>Area '+sfTxt(mArea())+'</b><br>Perimeter '+ftTxt(mTotal())+'<br><span class="m">Drag a point to adjust it.</span>';
+    else T.innerHTML='<b>'+ftTxt(mTotal())+'</b> · '+(n-1)+' segment'+(n>2?'s':'')+'<br><span class="m">Drag a point to adjust it.'+(n>=3?' Tap the first point to close the shape and get its area.':'')+'</span>'}}
+
+function clearTool(){picked=[];pOut=null;pLayer.clearLayers();mLayer.clearLayers();mDraw.clearLayers();mPts=[];mClosed=false}
+function setMode(m){const keep=selFeature;
+  mode=mode===m?null:m;clearTool();
+  $('multiBtn').classList.toggle('act',mode==='multi');$('measBtn').classList.toggle('act',mode==='measure');
+  $('tool').hidden=!mode;
+  if(mode){closeSheets();clearSel();$('results').style.display='none'}
+  if(mode==='multi'&&keep)togglePick(keep);  // start from the parcel that was open
+  renderTool()}
+$('multiBtn').addEventListener('click',()=>setMode('multi'));
+$('measBtn').addEventListener('click',()=>setMode('measure'));
+$('tDone').addEventListener('click',()=>setMode(mode));
+$('tClear').addEventListener('click',()=>{clearTool();renderTool()});
+$('tUndo').addEventListener('click',()=>{
+  if(mode==='multi'){picked.pop();drawPicked()}
+  else if(mode==='measure'){if(mClosed)mClosed=false;else{const m=mPts.pop();if(m)mLayer.removeLayer(m)}drawMeasure()}});
+$('tCopy').addEventListener('click',async()=>{let t='';
+  if(mode==='multi'&&pOut)t=picked.length+' parcels: '+picked.map(p=>p.f.attributes.APN_DASH||p.f.attributes.APN).join(', ')+'\nArea '+sfTxt(pOut.area)+'\nPerimeter '+ftTxt(pOut.perimeter)+'\nLot lines: '+pOut.lines.filter(l=>l.len*FT>=1).map(l=>ftTxt(l.len)).join(', ');
+  else if(mode==='measure'&&mPts.length>1){const p=mPath(),segs=[];for(let i=1;i<p.length;i++)segs.push(ftTxt(map.distance(p[i-1],p[i])));
+    t=(mClosed?'Area '+sfTxt(mArea())+'\nPerimeter ':'Distance ')+ftTxt(mTotal())+'\nSegments: '+segs.join(', ')}
+  if(!t){toast('Nothing to copy yet');return}
+  try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast(t.split('\n')[0],4000)}});
 
 /* ---------- search ---------- */
 $('sform').addEventListener('submit',async e=>{e.preventDefault();$('q').blur();

@@ -28,8 +28,16 @@ The app checks for a newer version each time you open it and reloads itself, so 
 | **Look up a parcel** | Tap any lot (zoom in first), or search an address (`298 W Georgia Ave`) or APN (`112-29-094`). The sheet shows the owner, Assessor and Phoenix zoning, lot size, year built, value, last sale and mailing address. Most rows open the Assessor record, Apple Maps or the zoning case. |
 | **Check permits and cases on a lot** | The parcel sheet lists every permit and zoning/planning case the cities publish for that lot. Items the city placed just outside the lot line (within 40 m) are listed separately as "nearby". |
 | **Open the full Phoenix record** | Phoenix parcels get an **All permits & complaints in SHAPE PHX** button. It opens that address's page on the city portal, which includes permits the map data leaves out. |
+| **Combine several parcels** | Tap the two-squares button, then tap lots to add or remove them (an open parcel is added first). The panel shows the combined area, perimeter and number of lot lines, and the map labels each outer lot line in feet. Lines the lots share are dropped, and lines that run straight across two lots are joined into one. **Copy** puts the APNs, area and line lengths on the clipboard. |
+| **Measure** | Tap the ruler button, then tap the map to drop points. Each segment is labeled in feet, with the running total in the panel. Drag a point to move it. Tap the first point to close the shape and get its area. **Undo** removes the last point (or reopens a closed shape). |
 | **Scan an area** | Permits show as colored dots by category, and zoning cases as diamonds colored by city. Tap one for details and a link to the city's record. |
 | **Change what's shown** | **Layers** (top right) switches the aerial year, street names, parcel lines, lot dimensions, Phoenix zoning, permits, cases, and the time range (30 days to 5 years). |
+
+<p align="center">
+  <img src="docs/images/multi-select.jpg" width="230" alt="Four parcels selected, with outer lot lines labeled in feet and a combined area of 41,905 sf">
+  &nbsp;
+  <img src="docs/images/measure.jpg" width="230" alt="A closed measured shape with each side labeled in feet and its area">
+</p>
 
 <p align="center">
   <img src="docs/images/permit-popup.jpg" width="230" alt="Popup for a Phoenix permit with a link to open it in SHAPE PHX">
@@ -58,6 +66,7 @@ Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear and Avondale 
 - **Some Phoenix permits aren't on the map.** The city's map data only includes permits currently marked *Issued* from the last two years. Finaled, older and sub-record permits (for example `CTR-102410901-PBI`) are left out. Use the **SHAPE PHX** button on the parcel sheet to see them.
 - **The app can't read SHAPE PHX itself.** The portal blocks requests from other websites and turns off search for guests. Instead, `data/shape/` maps each of about 570,000 Phoenix addresses to its SHAPE PHX page, built from the portal's public sitemap.
 - **Use the https web address.** GPS and some city data only work at the `https://` address in Safari, not from a downloaded file or a preview.
+- **Measurements come from the map lines, not a survey.** Combined areas and lot lines are measured from the Assessor's mapped parcel shapes, so they can differ from deeded lot sizes by a percent or so. The panel shows the Assessor's lot-size total alongside for comparison.
 - **Record links copy the number.** Tapping a permit or case number copies it, so you can paste it if the city portal asks you to search again.
 
 ## How it's built
