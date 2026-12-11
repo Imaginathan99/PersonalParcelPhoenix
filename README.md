@@ -30,6 +30,7 @@ The app checks for a newer version each time you open it and reloads itself, so 
 | **Open the full Phoenix record** | Phoenix parcels get an **All permits & complaints in SHAPE PHX** button. It opens that address's page on the city portal, which includes permits the map data leaves out. |
 | **Combine several parcels** | Tap the two-squares button, then tap lots to add or remove them (an open parcel is added first). The panel shows the combined area, perimeter and number of lot lines, and the map labels each outer lot line in feet. Lines the lots share are dropped, and lines that run straight across two lots are joined into one. **Copy** puts the APNs, area and line lengths on the clipboard. |
 | **Measure** | Tap the ruler button, then tap the map to drop points. Each segment is labeled in feet, with the running total in the panel. Drag a point to move it. Tap the first point to close the shape and get its area. **Undo** removes the last point (or reopens a closed shape). |
+| **Find middle housing areas** | Turn on **Middle housing overlay** in Layers to outline, in green, where duplexes to fourplexes and townhomes are allowed under Arizona's middle housing law ([A.R.S. § 9-462.13](https://www.azleg.gov/ars/9/00462-13.htm), in effect since January 1, 2026). The parcel sheet says whether a lot is in the overlay and links the city's rules. Only Phoenix publishes its boundary as map data so far. |
 | **Scan an area** | Permits show as colored dots by category, and zoning cases as diamonds colored by city. Tap one for details and a link to the city's record. |
 | **Change what's shown** | **Layers** (top right) switches the aerial year, street names, parcel lines, lot dimensions, Phoenix zoning, permits, cases, and the time range (30 days to 5 years). |
 
@@ -55,6 +56,7 @@ Everything loads live from public government map services. Nothing is stored on 
 | Zoning districts and older permits | [City of Phoenix Planning & Development](https://maps.phoenix.gov/pub/rest/services/public/Planning_Permit/MapServer) | Phoenix only |
 | Current permits and zoning cases | City of Phoenix **SHAPE PHX** map layers | Only permits currently marked *Issued* from the last two years |
 | Permits | [Tempe open data](https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0), [Mesa open data](https://data.mesaaz.gov/resource/m2kk-w2hz), [Chandler GIS](https://gis.chandleraz.gov/appsanonymous/rest/services) | |
+| Middle Housing (MH) Overlay District | [City of Phoenix Planning Overlays](https://maps.phoenix.gov/pub/rest/services/public/Planning_Permit/MapServer/8) (case Z-TA-1-25-Y, adopted 2025) | Phoenix only. Other cities of 75,000+ haven't published their middle housing areas as map data |
 | Zoning and planning cases | [Mesa](https://gis.mesaaz.gov/mesaaz/rest/services/Planning/PlanningCaseHistory/MapServer/0), [Chandler](https://gis.chandleraz.gov/appsanonymous/rest/services/planning/interactive_planning_map/MapServer/2) | |
 | Street labels | Esri World Transportation | |
 | SHAPE PHX address links | [SHAPE PHX sitemap](https://shapephx.phoenix.gov/s/sitemap.xml), stored in `data/shape/` | Refreshed weekly |
@@ -67,6 +69,7 @@ Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear and Avondale 
 - **The app can't read SHAPE PHX itself.** The portal blocks requests from other websites and turns off search for guests. Instead, `data/shape/` maps each of about 570,000 Phoenix addresses to its SHAPE PHX page, built from the portal's public sitemap.
 - **Use the https web address.** GPS and some city data only work at the `https://` address in Safari, not from a downloaded file or a preview.
 - **Measurements come from the map lines, not a survey.** Combined areas and lot lines are measured from the Assessor's mapped parcel shapes, so they can differ from deeded lot sizes by a percent or so. The panel shows the Assessor's lot-size total alongside for comparison.
+- **The middle housing overlay is a boundary, not an eligibility check.** Phoenix drew it around neighborhoods within a mile of downtown, and middle housing is allowed there on lots with single-family zoning. A lot inside the line with commercial or multifamily zoning follows its own zoning. The state law's other requirement, covering 20% of new developments over 10 acres, can't be mapped.
 - **Record links copy the number.** Tapping a permit or case number copies it, so you can paste it if the city portal asks you to search again.
 
 ## How it's built

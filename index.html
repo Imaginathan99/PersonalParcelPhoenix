@@ -66,7 +66,7 @@ button,input,select{font:inherit;color:inherit}
 .x{width:44px;height:44px;margin:-8px -10px 0 0;border:0;background:none;color:var(--mute);font-size:26px;cursor:pointer}
 .sub{color:var(--mute);font-size:14px;margin:2px 0 10px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 14px;font-size:15px}
-dt{color:var(--mute)}dd{margin:0;text-align:right}
+dt{color:var(--mute)}dd{margin:0;text-align:right}dd .m{color:var(--mute);font-size:13px}
 h3{font-size:15px;margin:16px 0 6px;color:var(--acc)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#262c32;text-decoration:none;color:var(--ink);font-size:15px;cursor:pointer}
@@ -138,12 +138,13 @@ dd a.lk{display:inline;padding:0}
   <div class="opt"><label for="lPar">Parcels<small>Assessor boundaries · zoom in to see</small></label><input type="checkbox" id="lPar" checked></div>
   <div class="opt"><label for="lLab">Lot dimensions<small>Assessor lot numbers &amp; dimensions</small></label><input type="checkbox" id="lLab"></div>
   <div class="opt"><label for="lZon">Phoenix zoning<small>City of Phoenix zoning districts</small></label><input type="checkbox" id="lZon"></div>
+  <div class="opt"><label for="lMH">Middle housing overlay<small><i style="display:inline-block;width:10px;height:10px;border:2px solid #39e58c;background:rgba(57,229,140,.2);margin-right:5px;vertical-align:0"></i>Duplexes to fourplexes &amp; townhomes allowed (A.R.S. 9-462.13) · Phoenix</small></label><input type="checkbox" id="lMH"></div>
   <div class="opt"><label for="lPer">City permits<small>Phoenix, Tempe, Mesa, Chandler · dots by category</small></label><input type="checkbox" id="lPer" checked></div>
   <div class="opt"><label for="lCase">Zoning &amp; planning cases<small>Phoenix, Mesa, Chandler · diamonds by city</small></label><input type="checkbox" id="lCase" checked></div>
   <div class="opt"><label for="days">Show items from the last</label>
     <select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>1 year</option><option value="1095">3 years</option><option value="1825">5 years</option></select></div>
   <div id="legend"></div><div id="legend2"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-09d</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11a</span></p>
   <p class="sub" style="margin-top:12px">Other cities (Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear, Avondale) don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -363,13 +364,32 @@ async function loadCases(){
   $('legend2').innerHTML=asked.length?'<span>Cases:</span>'+(cities.length?cities.map(t=>'<span><i class="case" style="background:'+CITY_COL[t]+';width:9px;height:9px;border-width:1px"></i>'+esc(t)+'</span>').join(''):'<span>none in this view</span>'):'<span>No zoning case data published for this area yet.</span>';
   if(failed.length)toast('Zoning case data didn'+"'"+'t load for '+failed.join(', '),4000)}
 
+/* ---------- middle housing overlays (A.R.S. 9-462.13, in effect Jan 1, 2026) ---------- */
+// Cities of 75,000+ must allow duplexes to fourplexes and townhomes on single-family lots within a mile of downtown.
+// Only Phoenix publishes its boundary as map data; add other cities here when they do.
+const MH_SOURCES=[
+ {city:'Phoenix',name:'Middle Housing (MH) Overlay District',url:PHX_PLAN+'/8',where:"NAME LIKE 'Middle Housing%'",
+  info:'https://www.phoenix.gov/administration/departments/pdd/planning-zoning/zoning-rezoning/text-amendments/z-ta-1-25-y.html'}];
+const MH_COL='#39e58c',mhGroup=L.layerGroup();let mhData=null;
+// The overlays are small (a few thousand points in all), so fetch them once and keep them.
+function mhAreas(){if(!mhData)mhData=Promise.all(MH_SOURCES.map(s=>
+    arc(s.url+'/query',{where:s.where,outFields:'*',returnGeometry:true,outSR:4326,geometryPrecision:6})
+      .then(d=>(d.features||[]).map(f=>({...s,rings:ringsToLatLngs(f.geometry)}))).catch(()=>{s.failed=true;return []})))
+    .then(a=>{const out=a.flat();if(!out.length)mhData=null;return out});
+  return mhData}
+async function loadMH(){if(!map.hasLayer(mhGroup))return;
+  const areas=await mhAreas();if(!map.hasLayer(mhGroup))return;mhGroup.clearLayers();
+  areas.forEach(a=>L.polygon(a.rings,{color:MH_COL,weight:2.5,fillColor:MH_COL,fillOpacity:.1,interactive:false}).addTo(mhGroup));
+  const failed=MH_SOURCES.filter(s=>s.failed).map(s=>s.city);
+  if(failed.length)toast('Middle housing overlay didn'+"'"+'t load for '+failed.join(', '),4000)}
+
 /* ---------- layer toggles ---------- */
 // Restore the saved time range before the first permit/case load below.
 $('days').value=store.get('days2','365');
-const toggles={lRef:refLayer,lPar:parcelGroup,lLab:labelLayer,lZon:zoningLayer,lPer:permitGroup,lCase:caseGroup};
+const toggles={lRef:refLayer,lPar:parcelGroup,lLab:labelLayer,lZon:zoningLayer,lMH:mhGroup,lPer:permitGroup,lCase:caseGroup};
 for(const [id,layer] of Object.entries(toggles)){
   const el=$(id);el.checked=store.get(id,el.checked);
-  const apply=()=>{if(el.checked){layer.addTo(map)}else{map.removeLayer(layer);if(id==='lPar'&&map.hasLayer(parcelImg))map.removeLayer(parcelImg)}store.set(id,el.checked);if(id==='lPar')loadParcels();if(id==='lPer')loadPermits();if(id==='lCase'){loadCases();if(el.checked)proposedZoning.addTo(map);else map.removeLayer(proposedZoning)}};
+  const apply=()=>{if(el.checked){layer.addTo(map)}else{map.removeLayer(layer);if(id==='lPar'&&map.hasLayer(parcelImg))map.removeLayer(parcelImg)}store.set(id,el.checked);if(id==='lPar')loadParcels();if(id==='lMH')loadMH();if(id==='lPer')loadPermits();if(id==='lCase'){loadCases();if(el.checked)proposedZoning.addTo(map);else map.removeLayer(proposedZoning)}};
   el.addEventListener('change',apply);apply()}
 $('yr').addEventListener('change',e=>setAerial(e.target.value));
 $('days').addEventListener('change',e=>{store.set('days2',e.target.value);loadPermits();loadCases()});
@@ -431,6 +451,7 @@ async function showParcel(feature,fly){
    '<dl><dt>Owner</dt><dd>'+(a.OWNER_NAME?lk(assessorQ(a.OWNER_NAME),val(a.OWNER_NAME)):'—')+'</dd>'+
    '<dt>Zoning (Assessor)</dt><dd>'+val(a.CITY_ZONING)+'</dd>'+
    '<dt>Zoning (Phoenix)</dt><dd id="phxZ">…</dd>'+
+   '<dt>Middle housing</dt><dd id="mhZ">…</dd>'+
    '<dt>Lot size</dt><dd>'+(a.LAND_SIZE?Math.round(a.LAND_SIZE).toLocaleString()+' sf · '+acres.toFixed(2)+' ac':'—')+'</dd>'+
    '<dt>Year built</dt><dd>'+val(a.CONST_YEAR)+'</dd>'+
    '<dt>Living area</dt><dd>'+(a.LIVING_SPACE?esc(a.LIVING_SPACE)+' sf':'—')+'</dd>'+
@@ -453,6 +474,11 @@ async function showParcel(feature,fly){
      const t=esc((z.attributes.LABEL1||z.attributes.ZONING||'')+(z.attributes.ZONING_DESIG?' — '+z.attributes.ZONING_DESIG:''));
      el.innerHTML=isLink(z.attributes.URL)?lk(z.attributes.URL.trim(),t):t})
    .catch(()=>{const el=$('phxZ');if(el)el.textContent='Unavailable'});
+  // Middle housing overlay at parcel center
+  mhAreas().then(areas=>{const el=$('mhZ');if(!el)return;const hit=areas.find(m=>pip([c.lat,c.lng],m.rings));
+    if(hit){el.innerHTML=lk(hit.info,esc(hit.city+' '+hit.name)+'<br><span class="m">Duplex to fourplex &amp; townhomes allowed on single-family zoning</span>');return}
+    const src=MH_SOURCES.find(s=>String(a.JURISDICTION||'').toUpperCase().includes(s.city.toUpperCase()));
+    el.innerHTML=src?(src.failed?'Unavailable':'Not in '+esc(src.city)+'’s overlay'):'<span class="m">No overlay map published'+(a.JURISDICTION?' for '+esc(a.JURISDICTION):'')+'</span>'});
   // Everything on record for this parcel (no date limit), from whichever cities cover it
   const sb=sel.getBounds(),pb=L.latLngBounds([sb.getSouth()-0.0005,sb.getWest()-0.0006],[sb.getNorth()+0.0005,sb.getEast()+0.0006]),juris=String(a.JURISDICTION||'').toUpperCase();
   const covered=list=>list.some(c=>juris.includes(c.toUpperCase()));
