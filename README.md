@@ -1,6 +1,6 @@
 # PersonalParcelPhoenix (PPP)
 
-A field map for the Phoenix area that runs on an iPhone. It shows your live GPS position on Maricopa County Assessor aerial photos, with parcel lines, owner and lot details, zoning, and recent city permits and zoning cases for **Phoenix, Tempe, Mesa and Chandler**.
+A field map for the Phoenix area that runs on an iPhone. It shows your live GPS position on Maricopa County Assessor aerial photos, with parcel lines, owner and lot details, zoning, and recent city permits and zoning cases for **Phoenix, Tempe, Mesa, Chandler, Scottsdale, Gilbert and Peoria**.
 
 **Open it:** <https://imaginathan99.github.io/PersonalParcelPhoenix/>
 
@@ -55,13 +55,13 @@ Everything loads live from public government map services. Nothing is stored on 
 | Aerial photos (2021–2026), parcels, lot labels, owner and value | [Maricopa County Assessor GIS](https://gis.mcassessor.maricopa.gov/arcgis/rest/services) | Countywide |
 | Zoning districts and older permits | [City of Phoenix Planning & Development](https://maps.phoenix.gov/pub/rest/services/public/Planning_Permit/MapServer) | Phoenix only |
 | Current permits and zoning cases | City of Phoenix **SHAPE PHX** map layers | Only permits currently marked *Issued* from the last two years |
-| Permits | [Tempe open data](https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0), [Mesa open data](https://data.mesaaz.gov/resource/m2kk-w2hz), [Chandler GIS](https://gis.chandleraz.gov/appsanonymous/rest/services) | |
+| Permits | [Tempe open data](https://services.arcgis.com/lQySeXwbBg53XWDi/arcgis/rest/services/building_permits/FeatureServer/0), [Mesa open data](https://data.mesaaz.gov/resource/m2kk-w2hz), [Chandler GIS](https://gis.chandleraz.gov/appsanonymous/rest/services), [Peoria GIS](https://gis.peoriaaz.gov/arcgis/rest/services/Accela/Peoria_Building_Permit_All/FeatureServer/3), [Gilbert open data](https://maps.gilbertaz.gov/arcgis/rest/services/OD/Growth_Development_Tables_1/MapServer/3), [Scottsdale GIS](https://maps.scottsdaleaz.gov/arcgis/rest/services/Active_CDS_Cases/MapServer/1) | Peoria keeps only the last year. Gilbert permits without a location (about half) can't be mapped. Scottsdale only maps permits that belong to an active development case |
 | Middle Housing (MH) Overlay District | [City of Phoenix Planning Overlays](https://maps.phoenix.gov/pub/rest/services/public/Planning_Permit/MapServer/8) (case Z-TA-1-25-Y, adopted 2025) | Phoenix only. Other cities of 75,000+ haven't published their middle housing areas as map data |
-| Zoning and planning cases | [Mesa](https://gis.mesaaz.gov/mesaaz/rest/services/Planning/PlanningCaseHistory/MapServer/0), [Chandler](https://gis.chandleraz.gov/appsanonymous/rest/services/planning/interactive_planning_map/MapServer/2) | |
+| Zoning and planning cases | [Mesa](https://gis.mesaaz.gov/mesaaz/rest/services/Planning/PlanningCaseHistory/MapServer/0), [Chandler](https://gis.chandleraz.gov/appsanonymous/rest/services/planning/interactive_planning_map/MapServer/2), [Scottsdale](https://maps.scottsdaleaz.gov/arcgis/rest/services/Active_CDS_Cases/MapServer/0), [Gilbert](https://maps.gilbertaz.gov/arcgis/rest/services/PZCasesPublic/FeatureServer/0), [Peoria](https://gis.peoriaaz.gov/arcgis/rest/services/Accela/Peoria_Case_History/FeatureServer/1) | Scottsdale and Gilbert publish only current cases. Gilbert's have no dates, so they show whatever time range you pick |
 | Street labels | Esri World Transportation | |
 | SHAPE PHX address links | [SHAPE PHX sitemap](https://shapephx.phoenix.gov/s/sitemap.xml), stored in `data/shape/` | Refreshed weekly |
 
-Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data, so only Assessor information shows there.
+Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data, so only Assessor information shows there.
 
 ## Good to know
 

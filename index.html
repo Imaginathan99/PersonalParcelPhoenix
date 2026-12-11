@@ -139,13 +139,13 @@ dd a.lk{display:inline;padding:0}
   <div class="opt"><label for="lLab">Lot dimensions<small>Assessor lot numbers &amp; dimensions</small></label><input type="checkbox" id="lLab"></div>
   <div class="opt"><label for="lZon">Phoenix zoning<small>City of Phoenix zoning districts</small></label><input type="checkbox" id="lZon"></div>
   <div class="opt"><label for="lMH">Middle housing overlay<small><i style="display:inline-block;width:10px;height:10px;border:2px solid #39e58c;background:rgba(57,229,140,.2);margin-right:5px;vertical-align:0"></i>Duplexes to fourplexes &amp; townhomes allowed (A.R.S. 9-462.13) · Phoenix</small></label><input type="checkbox" id="lMH"></div>
-  <div class="opt"><label for="lPer">City permits<small>Phoenix, Tempe, Mesa, Chandler · dots by category</small></label><input type="checkbox" id="lPer" checked></div>
-  <div class="opt"><label for="lCase">Zoning &amp; planning cases<small>Phoenix, Mesa, Chandler · diamonds by city</small></label><input type="checkbox" id="lCase" checked></div>
+  <div class="opt"><label for="lPer">City permits<small>Phoenix, Tempe, Mesa, Chandler, Peoria, Gilbert, Scottsdale · dots by category</small></label><input type="checkbox" id="lPer" checked></div>
+  <div class="opt"><label for="lCase">Zoning &amp; planning cases<small>Phoenix, Mesa, Chandler, Scottsdale, Gilbert, Peoria · diamonds by city</small></label><input type="checkbox" id="lCase" checked></div>
   <div class="opt"><label for="days">Show items from the last</label>
     <select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>1 year</option><option value="1095">3 years</option><option value="1825">5 years</option></select></div>
   <div id="legend"></div><div id="legend2"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11a</span></p>
-  <p class="sub" style="margin-top:12px">Other cities (Scottsdale, Gilbert, Glendale, Peoria, Surprise, Buckeye, Goodyear, Avondale) don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11b</span></p>
+  <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -248,9 +248,10 @@ const isLink=u=>/^https?:\/\//i.test(String(u||'').trim());
 const ptOf=g=>{if(!g)return null;if(g.x!=null)return [g.y,g.x];if(g.rings&&g.rings[0]){let la=0,lo=0;const r=g.rings[0];r.forEach(p=>{la+=p[1];lo+=p[0]});return [la/r.length,lo/r.length]}return null};
 const money0=n=>n>0?'$'+Math.round(n).toLocaleString('en-US'):'';
 
-const CITY_COL={Phoenix:'#ff8a3d',Tempe:'#b388ff',Mesa:'#4dd0e1',Chandler:'#ffd23f'};
+const CITY_COL={Phoenix:'#ff8a3d',Tempe:'#b388ff',Mesa:'#4dd0e1',Chandler:'#ffd23f',Scottsdale:'#f5f5f5',Gilbert:'#ff5c8a',Peoria:'#9ccc65'};
 // Generous bounding boxes so a city's servers are only asked when the map is near it.
-const BOX={Phoenix:[-112.36,33.27,-111.90,33.94],Tempe:[-112.01,33.31,-111.86,33.48],Mesa:[-111.92,33.26,-111.55,33.53],Chandler:[-112.00,33.19,-111.66,33.37]};
+const BOX={Phoenix:[-112.36,33.27,-111.90,33.94],Tempe:[-112.01,33.31,-111.86,33.48],Mesa:[-111.92,33.26,-111.55,33.53],Chandler:[-112.00,33.19,-111.66,33.37],
+  Scottsdale:[-111.98,33.44,-111.74,33.92],Gilbert:[-111.86,33.20,-111.62,33.41],Peoria:[-112.47,33.55,-112.13,34.02]};
 const near=(city,b)=>{const x=BOX[city];return !(b.getWest()>x[2]||b.getEast()<x[0]||b.getSouth()>x[3]||b.getNorth()<x[1])};
 
 async function queryDated(url,dateField,fields,geomEnv,days,limit){
@@ -260,6 +261,10 @@ async function queryDated(url,dateField,fields,geomEnv,days,limit){
   catch(e){const f=(await arc(url+'/query',{...base,where:dateField+' IS NOT NULL'})).features||[];return f.filter(x=>x.attributes[dateField]>=cutoff.getTime())}}
 const arcArea=(url,fields,b,where,limit)=>arc(url+'/query',{where:where||'1=1',geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:true,outSR:4326,geometryPrecision:6,maxAllowableOffset:0.00001,resultRecordCount:limit}).then(d=>d.features||[]);
 
+const SCOT_CDS='https://maps.scottsdaleaz.gov/arcgis/rest/services/Active_CDS_Cases/MapServer';
+const SCOT_TYPES={DR:'Development Review',UP:'Use Permit',ZN:'Rezoning',PP:'Preliminary Plat',GP:'General Plan Amendment',TA:'Text Amendment',BA:'Board of Adjustment',AB:'Abandonment',HP:'Historic Preservation',IP:'In-Lieu Parking',PA:'Pre-Application',MD:'Minor Development Review',SA:'Staff Approval',WM:'Wash Modification'};
+// Gilbert's case notes are "Label: value" lines; pull out the ones we show.
+const gilbertField=(desc,label)=>{const m=new RegExp('^'+label+':[ \\t]*(.+)$','mi').exec(desc||'');return m?m[1].trim():''};
 const PERMIT_SOURCES=[
  {city:'Phoenix',get:async(b,days,lim)=>(await queryDated('https://maps.phoenix.gov/pds/rest/services/ShapePHX/ShapePHXPermitsPoints_DL/MapServer/0','PERMIT_ISSUE_DATE','PERMIT_NUMBER,PERMIT_TYPE,PERMIT_TYPE_DESC,PERMIT_NAME,PROJECT,STATUS,PERMIT_ISSUE_DATE,SCOPE,ADDRESS,CONTACT,RECORD_ID',env(b),days,lim))
    .map(f=>{const a=f.attributes,seg=String(a.PERMIT_TYPE||'').split(';').map(x=>x.trim()).filter(Boolean);
@@ -275,7 +280,18 @@ const PERMIT_SOURCES=[
    const qs=new URLSearchParams({'$where':where,'$order':'issued_date DESC','$limit':lim,'$select':'permit_number,property_address,issued_date,status,description_of_work,permit_type,type_of_work,job_value,contractor_name,latitude,longitude'});
    const rows=await getJSON('https://data.mesaaz.gov/resource/m2kk-w2hz.json?'+qs,'$jsonp');
    if(!Array.isArray(rows))throw new Error((rows&&rows.message)||'Mesa query error');
-   return rows.map(r=>({city:'Mesa',pt:r.latitude&&r.longitude?[+r.latitude,+r.longitude]:null,num:r.permit_number,type:[r.type_of_work,r.permit_type].filter(Boolean).join(' · '),status:r.status,date:toMs(r.issued_date),dateLabel:'Issued',addr:r.property_address,scope:r.description_of_work,who:r.contractor_name,extra:+r.job_value>0?'Job value '+money0(+r.job_value):''}))}}
+   return rows.map(r=>({city:'Mesa',pt:r.latitude&&r.longitude?[+r.latitude,+r.longitude]:null,num:r.permit_number,type:[r.type_of_work,r.permit_type].filter(Boolean).join(' · '),status:r.status,date:toMs(r.issued_date),dateLabel:'Issued',addr:r.property_address,scope:r.description_of_work,who:r.contractor_name,extra:+r.job_value>0?'Job value '+money0(+r.job_value):''}))}},
+ // Peoria publishes a rolling year of permits (applications too; only issued ones have a date).
+ {city:'Peoria',get:async(b,days,lim)=>(await queryDated('https://gis.peoriaaz.gov/arcgis/rest/services/Accela/Peoria_Building_Permit_All/FeatureServer/3','IssDate','Permit_Number,Permit_Type,B1_PER_SUB_TYPE,Project_Status,IssDate,ExpDate,Project_Address,Project_Name,Project_Description,Applicant_Contact_Organization',env(b),days,lim))
+   .map(f=>{const a=f.attributes;return {city:'Peoria',pt:ptOf(f.geometry),num:a.Permit_Number,type:[a.Permit_Type,a.B1_PER_SUB_TYPE].filter(Boolean).join(' · '),status:a.Project_Status,date:a.IssDate,dateLabel:'Issued',expires:a.ExpDate,addr:a.Project_Address,name:a.Project_Name,scope:a.Project_Description,who:a.Applicant_Contact_Organization}})},
+ // Gilbert's permits are a table with latitude/longitude columns; about half have no location and can't be mapped.
+ {city:'Gilbert',get:async(b,days,lim)=>{
+   const where="IssuedDate >= DATE '"+localISO(cutoffOf(days))+"' AND Latitude BETWEEN "+b.getSouth().toFixed(6)+' AND '+b.getNorth().toFixed(6)+' AND Longitude BETWEEN '+b.getWest().toFixed(6)+' AND '+b.getEast().toFixed(6);
+   const d=await arc('https://maps.gilbertaz.gov/arcgis/rest/services/OD/Growth_Development_Tables_1/MapServer/3/query',{where,outFields:'PermitNumber,PermitType,WorkClass,PermitStatus,IssuedDate,FinalDate,AddressFull,ProjectName,PermitValuation,Latitude,Longitude',orderByFields:'IssuedDate DESC',resultRecordCount:lim,returnGeometry:false});
+   return (d.features||[]).map(f=>{const a=f.attributes;return {city:'Gilbert',pt:[a.Latitude,a.Longitude],num:a.PermitNumber,type:a.PermitType+(a.WorkClass&&a.WorkClass!=='New'?' · '+a.WorkClass:''),status:a.PermitStatus,date:a.IssuedDate,dateLabel:'Issued',addr:a.AddressFull,name:a.ProjectName,extra:[a.FinalDate&&'Finaled '+fmtDate(a.FinalDate),a.PermitValuation>0&&'Valuation '+money0(a.PermitValuation)].filter(Boolean).join(' · ')}})}},
+ // Scottsdale only maps building permits that belong to an active development case (mostly new construction).
+ {city:'Scottsdale',get:async(b,days,lim)=>(await queryDated(SCOT_CDS+'/1','issuance_date','permit_number,type_desc,status_desc,issuance_date,full_case_num,case_name',env(b),days,lim))
+   .map(f=>{const a=f.attributes;return {city:'Scottsdale',pt:ptOf(f.geometry),num:a.permit_number,type:a.type_desc,status:a.status_desc,date:a.issuance_date,dateLabel:'Issued',name:a.case_name,extra:a.full_case_num?'Case '+a.full_case_num:''}})}
 ];
 
 const CASE_SOURCES=[
@@ -289,7 +305,18 @@ const CASE_SOURCES=[
    const fs=await arcArea('https://gis.chandleraz.gov/appsanonymous/rest/services/planning/interactive_planning_map/MapServer/2','CASE,PROJECT_NAME,PROJECT_LOCATION,REQUEST,STATUS,APPLICATION_TYPE,P_Z_DATE,CC_DATE,PROJECT_PDF_INFO',b,'1=1',lim);
    const seen=new Set();
    return fs.filter(f=>{const m=/(\d{2})-\d/.exec(f.attributes.CASE||'');const ok=m&&2000+(+m[1])>=cy;const k=f.attributes.CASE;if(!ok||seen.has(k))return false;seen.add(k);return true})
-   .map(f=>{const a=f.attributes;return {city:'Chandler',pt:ptOf(f.geometry),rings:ringsToLatLngs(f.geometry),num:a.CASE,type:a.APPLICATION_TYPE||'Case',status:a.STATUS,dates:[a.P_Z_DATE&&['P&Z',a.P_Z_DATE],a.CC_DATE&&['Council',a.CC_DATE]],addr:a.PROJECT_LOCATION,name:a.PROJECT_NAME,scope:a.REQUEST,link:isLink(a.PROJECT_PDF_INFO)?a.PROJECT_PDF_INFO.trim():''}})}}
+   .map(f=>{const a=f.attributes;return {city:'Chandler',pt:ptOf(f.geometry),rings:ringsToLatLngs(f.geometry),num:a.CASE,type:a.APPLICATION_TYPE||'Case',status:a.STATUS,dates:[a.P_Z_DATE&&['P&Z',a.P_Z_DATE],a.CC_DATE&&['Council',a.CC_DATE]],addr:a.PROJECT_LOCATION,name:a.PROJECT_NAME,scope:a.REQUEST,link:isLink(a.PROJECT_PDF_INFO)?a.PROJECT_PDF_INFO.trim():''}})}},
+ // Scottsdale maps only its currently active cases.
+ {city:'Scottsdale',get:async(b,days,lim)=>(await queryDated(SCOT_CDS+'/0','submittal_date','case_number,case_name,case_type,status_description,case_description,location,submittal_date,applicant_name',env(b),days,lim))
+   .map(f=>{const a=f.attributes;return {city:'Scottsdale',pt:ptOf(f.geometry),num:a.case_number,type:SCOT_TYPES[a.case_type]||a.case_type||'Case',status:a.status_description,dates:[['Submitted',fmtDate(a.submittal_date)]],addr:String(a.location||'').trim(),name:a.case_name,scope:a.case_description,who:a.applicant_name}})},
+ {city:'Peoria',get:async(b,days,lim)=>(await queryDated('https://gis.peoriaaz.gov/arcgis/rest/services/Accela/Peoria_Case_History/FeatureServer/1','StatusDate','Case_Number,Case_Type,Case_Name,Case_Description,Project_Address,Project_Location,CaseStatus,StatusDate,Next_Step_in_Process',env(b),days,lim))
+   .map(f=>{const a=f.attributes,ad=/NOT VALID/i.test(a.Project_Address||'')?'':a.Project_Address;
+     return {city:'Peoria',pt:ptOf(f.geometry),num:a.Case_Number,type:a.Case_Type||'Case',status:a.CaseStatus,dates:[['Status as of',fmtDate(a.StatusDate)]],addr:ad||a.Project_Location,name:a.Case_Name,scope:[a.Case_Description,a.Next_Step_in_Process&&'Next: '+a.Next_Step_in_Process].filter(Boolean).join(' ')}})},
+ // Gilbert's "What's developing nearby" layer: current cases only, with no dates, so the time range doesn't apply.
+ {city:'Gilbert',get:async(b,days,lim)=>(await arcArea('https://maps.gilbertaz.gov/arcgis/rest/services/PZCasesPublic/FeatureServer/0','Title,Description,FeaCategory,RefNum',b,'1=1',lim))
+   .map(f=>{const a=f.attributes,d=a.Description||'';
+     return {city:'Gilbert',pt:ptOf(f.geometry),num:String(a.RefNum||'').trim()||a.Title,noPortal:!String(a.RefNum||'').trim(),type:gilbertField(d,'Project Type')||(a.FeaCategory==='Neighborhood Meeting'?'Neighborhood meeting':'Case'),status:a.FeaCategory,
+       dates:[gilbertField(d,'Meeting Date and Time')&&['Meeting',gilbertField(d,'Meeting Date and Time')]],addr:gilbertField(d,'Site Location'),name:a.RefNum?a.Title:'',scope:gilbertField(d,'Description')}})}
 ];
 
 const cityTag=c=>'<span style="color:'+CITY_COL[c]+'">'+esc(c)+'</span>';
@@ -298,13 +325,17 @@ const cityTag=c=>'<span style="color:'+CITY_COL[c]+'">'+esc(c)+'</span>';
 const ACA=base=>n=>base+'/Cap/GlobalSearchResults.aspx?QueryText='+encodeURIComponent(n);
 // SHAPE PHX has no public search-by-URL, so open its home page; the number is copied for its search box.
 const PORTAL={Phoenix:n=>'https://shapephx.phoenix.gov/s/',
-  Tempe:ACA('https://epermits.tempe.gov/CitizenAccess'),Mesa:ACA('https://aca-prod.accela.com/MESA'),Chandler:ACA('https://aca-prod.accela.com/CHANDLER')};
-const PORTAL_NAME={Phoenix:'SHAPE PHX',Tempe:'Tempe Citizen Access',Mesa:'Mesa DIMES',Chandler:'Chandler Citizen Access'};
+  Tempe:ACA('https://epermits.tempe.gov/CitizenAccess'),Mesa:ACA('https://aca-prod.accela.com/MESA'),Chandler:ACA('https://aca-prod.accela.com/CHANDLER'),
+  Peoria:ACA('https://devservices.peoriaaz.gov/devservices'),
+  Gilbert:n=>'https://onestopshop.gilbertaz.gov/apps/selfservice#/search?m=1&fm=1&ps=10&pn=1&em=true&st='+encodeURIComponent(n),
+  // Scottsdale has no search-by-URL; its Projects in Process page has a case-number search.
+  Scottsdale:n=>'https://www.scottsdaleaz.gov/planning-development/projects-in-process'};
+const PORTAL_NAME={Phoenix:'SHAPE PHX',Tempe:'Tempe Citizen Access',Mesa:'Mesa DIMES',Chandler:'Chandler Citizen Access',Peoria:'Peoria Citizen Access',Gilbert:'Gilbert One Stop Shop',Scottsdale:'Scottsdale Projects in Process'};
 const lk=(href,html,copy)=>'<a class="lk" href="'+esc(href)+'" target="_blank" rel="noopener"'+(copy?' data-copy="'+esc(copy)+'"':'')+'>'+html+'</a>';
 const mapsURL=(addr,city)=>'https://maps.apple.com/?q='+encodeURIComponent(addr+(city?', '+city+', AZ':''));
 const assessorQ=q=>'https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(q);
 const isSfid=id=>/^[A-Za-z0-9]{15,18}$/.test(String(id||''));
-const recLink=(city,num,html,r)=>{if(!num)return html;const n=String(num).trim();
+const recLink=(city,num,html,r)=>{if(!num||(r&&r.noPortal))return html;const n=String(num).trim();
   if(r&&r.legacy)return lk('https://apps-secure.phoenix.gov/PDD/Search/Permits',html,n);
   if(city==='Phoenix'&&r&&isSfid(r.sfid))return lk('https://shapephx.phoenix.gov/s/detail/'+r.sfid,html,n);
   return PORTAL[city]?lk(PORTAL[city](n),html,n):html};
@@ -316,9 +347,9 @@ function permitHTML(p){
   (p.addr?lk(mapsURL(p.addr,p.city),esc(p.addr)):'')+(p.name?'<div>'+esc(String(p.name).trim())+'</div>':'')+
   (p.scope?'<div class="m">'+esc(p.scope)+'</div>':'')+(p.who?'<div class="m">'+esc(p.who)+'</div>':'')+(p.extra?'<div class="m">'+esc(p.extra)+'</div>':'')}
 function caseHTML(c){
-  return recLink(c.city,c.num,'<b>'+cityTag(c.city)+' · '+esc(c.num)+'</b><div class="m">Open in '+esc(portalName(c))+'</div>',c)+
+  return recLink(c.city,c.num,'<b>'+cityTag(c.city)+' · '+esc(c.num)+'</b>'+(c.noPortal?'':'<div class="m">Open in '+esc(portalName(c))+'</div>'),c)+
   '<div>'+esc(c.type||'Case')+'</div>'+
-  '<div class="m">'+esc(c.status||'')+'</div>'+
+  '<div class="m">'+esc(c.status||'')+'</div>'+(c.who?'<div class="m">'+esc(c.who)+'</div>':'')+
   (c.dates||[]).filter(Boolean).map(d=>'<div class="m">'+esc(d[0])+': '+esc(d[1])+'</div>').join('')+
   (c.zoning?'<div>Zoning '+esc(c.zoning)+'</div>':'')+(c.addr?lk(mapsURL(c.addr,c.city),esc(c.addr)):'')+
   (c.name?(/^AP-\d+$/.test(String(c.name).trim())?recLink(c.city,c.name,'<span class="m">Address record '+esc(c.name)+'</span>'):'<div>'+esc(c.name)+'</div>'):'')+
@@ -491,11 +522,11 @@ async function showParcel(feature,fly){
       near:near.length?'<details class="near"'+(on.length?'':' open')+'><summary>'+near.length+' nearby (within '+NEAR_M+' m / '+Math.round(NEAR_M*3.28)+' ft): the city may have placed them just outside the lot line</summary>'+
         near.map(([d,r])=>'<div class="permit"><div class="m">~'+Math.round(d)+' m ('+Math.round(d*3.28)+' ft) from this parcel</div>'+html(r)+'</div>').join('')+'</details>':''}};
   gather(CASE_SOURCES,pb,36500,300).then(({items})=>{const r=split(items,caseHTML);
-    fill('pCases',r.on||r.near?(r.on||'<div class="empty">None inside this parcel.</div>')+r.near:'',covered(['Phoenix','Mesa','Chandler'])?'No zoning or planning cases on record for this parcel.':'No public zoning-case data for '+(a.JURISDICTION||'this area')+' yet.')});
+    fill('pCases',r.on||r.near?(r.on||'<div class="empty">None inside this parcel.</div>')+r.near:'',covered(['Phoenix','Mesa','Chandler','Scottsdale','Peoria','Gilbert'])?'No zoning or planning cases on record for this parcel.':'No public zoning-case data for '+(a.JURISDICTION||'this area')+' yet.')});
   try{const {items,failed}=await gather(PERMIT_SOURCES,pb,36500,400);
     items.sort((x,y)=>(y.date||0)-(x.date||0));const r=split(items,permitHTML);
     fill('pPermits',r.on||r.near?(r.on||'<div class="empty">None inside this parcel.</div>')+r.near:'',
-      failed.length?'Permit data didn'+"'"+'t load for '+failed.join(', ')+'.':covered(['Phoenix','Tempe','Mesa','Chandler'])?'No permits on record for this parcel.':'No public permit data for '+(a.JURISDICTION||'this area')+' yet.')}
+      failed.length?'Permit data didn'+"'"+'t load for '+failed.join(', ')+'.':covered(['Scottsdale'])?'None on the map. Scottsdale only maps permits that belong to an active development case.':covered(['Phoenix','Tempe','Mesa','Chandler','Peoria','Gilbert','Scottsdale'])?'No permits on record for this parcel.':'No public permit data for '+(a.JURISDICTION||'this area')+' yet.')}
   catch(e){fill('pPermits','','Permit data unavailable here.')}}
 
 map.on('click',async e=>{
