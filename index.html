@@ -116,6 +116,7 @@ dd a.lk{display:inline;padding:0}
 <div id="results"></div>
 
 <div id="side">
+  <button class="ib" id="expBtn" aria-label="Export image, PDF or CAD" title="Export"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></button>
   <button class="ib" id="multiBtn" aria-label="Select several parcels" title="Select several parcels"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="1.5"/><rect x="10" y="10" width="11" height="11" rx="1.5"/></svg></button>
   <button class="ib" id="measBtn" aria-label="Measure distance" title="Measure distance"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/></svg></button>
   <button class="ib" id="locBtn" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></button>
@@ -127,6 +128,17 @@ dd a.lk{display:inline;padding:0}
 <section class="sheet" id="info" aria-label="Parcel details">
   <div class="grab"></div>
   <div id="infoBody"></div>
+</section>
+
+<section class="sheet" id="exp" aria-label="Export">
+  <div class="grab"></div>
+  <div class="sh"><h2>Export</h2><button class="x" data-close="exp" aria-label="Close">×</button></div>
+  <div class="sub" id="expWhat"></div>
+  <div class="row"><button class="btn" data-fmt="png">Image</button><button class="btn" data-fmt="pdf">PDF</button><button class="btn" data-fmt="cad">CAD</button></div>
+  <div class="opt"><label for="expPaper">PDF page size</label><select id="expPaper"><option value="letter">Letter</option><option value="tabloid">11 × 17</option></select></div>
+  <div id="expOut" class="sub" aria-live="polite" style="margin-top:10px"></div>
+  <p class="sub"><b>Image</b> and <b>PDF</b> redraw the map as shown (aerial, lot lines, overlays, permits) with the details listed below it.
+    <b>CAD</b> is a ZIP with the lot lines as DXF, in Arizona State Plane feet and in a copy moved to 0,0 for Revit, plus the aerial with a world file and placement notes.</p>
 </section>
 
 <section class="sheet" id="layers" aria-label="Map layers">
@@ -144,7 +156,7 @@ dd a.lk{display:inline;padding:0}
   <div class="opt"><label for="days">Show items from the last</label>
     <select id="days"><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>1 year</option><option value="1095">3 years</option><option value="1825">5 years</option></select></div>
   <div id="legend"></div><div id="legend2"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11b</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11c</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -440,10 +452,10 @@ checkUpdate();document.addEventListener('visibilitychange',()=>{if(document.visi
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
 function closeSheets(){for(const s of document.querySelectorAll('.sheet'))s.classList.remove('open')}
 $('layersBtn').addEventListener('click',()=>$('layers').classList.contains('open')?closeSheets():openSheet('layers'));
-document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c){closeSheets();if(c.dataset.close==='info')clearSel()}});
+document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c){closeSheets();if(c.dataset.close==='info')clearSel();else if(c.dataset.close==='exp'&&selFeature)openSheet('info')}});
 
 /* ---------- parcel selection ---------- */
-let sel=null,selFeature=null;function clearSel(){if(sel){map.removeLayer(sel);sel=null}selFeature=null}
+let sel=null,selFeature=null,parcelRecs={};function clearSel(){if(sel){map.removeLayer(sel);sel=null}selFeature=null}
 function distRings(pt,rings){if(pip(pt,rings))return 0;const k=Math.cos(pt[0]*Math.PI/180),M=111320;let best=Infinity;
   for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const ax=(r[j][1]-pt[1])*M*k,ay=(r[j][0]-pt[0])*M,bx=(r[i][1]-pt[1])*M*k,by=(r[i][0]-pt[0])*M;
     const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0,x=ax+t*dx,y=ay+t*dy;best=Math.min(best,Math.hypot(x,y))}return best}
@@ -518,13 +530,14 @@ async function showParcel(feature,fly){
       if(r.pt)d=distRings(r.pt,rings);if(d>ON_M&&r.rings&&r.rings.length&&pip([c0.lat,c0.lng],r.rings))d=0;
       if(d<=ON_M)on.push(r);else if(d<=NEAR_M)near.push([d,r])});
     near.sort((x,y)=>x[0]-y[0]);
-    return {on:on.map(r=>'<div class="permit">'+html(r)+'</div>').join(''),
+    return {onR:on,nearR:near,on:on.map(r=>'<div class="permit">'+html(r)+'</div>').join(''),
       near:near.length?'<details class="near"'+(on.length?'':' open')+'><summary>'+near.length+' nearby (within '+NEAR_M+' m / '+Math.round(NEAR_M*3.28)+' ft): the city may have placed them just outside the lot line</summary>'+
         near.map(([d,r])=>'<div class="permit"><div class="m">~'+Math.round(d)+' m ('+Math.round(d*3.28)+' ft) from this parcel</div>'+html(r)+'</div>').join('')+'</details>':''}};
-  gather(CASE_SOURCES,pb,36500,300).then(({items})=>{const r=split(items,caseHTML);
+  parcelRecs={};  // kept for exports
+  gather(CASE_SOURCES,pb,36500,300).then(({items})=>{const r=split(items,caseHTML);if(selFeature===feature)parcelRecs.cases=r;
     fill('pCases',r.on||r.near?(r.on||'<div class="empty">None inside this parcel.</div>')+r.near:'',covered(['Phoenix','Mesa','Chandler','Scottsdale','Peoria','Gilbert'])?'No zoning or planning cases on record for this parcel.':'No public zoning-case data for '+(a.JURISDICTION||'this area')+' yet.')});
   try{const {items,failed}=await gather(PERMIT_SOURCES,pb,36500,400);
-    items.sort((x,y)=>(y.date||0)-(x.date||0));const r=split(items,permitHTML);
+    items.sort((x,y)=>(y.date||0)-(x.date||0));const r=split(items,permitHTML);if(selFeature===feature)parcelRecs.permits=r;
     fill('pPermits',r.on||r.near?(r.on||'<div class="empty">None inside this parcel.</div>')+r.near:'',
       failed.length?'Permit data didn'+"'"+'t load for '+failed.join(', ')+'.':covered(['Scottsdale'])?'None on the map. Scottsdale only maps permits that belong to an active development case.':covered(['Phoenix','Tempe','Mesa','Chandler','Peoria','Gilbert','Scottsdale'])?'No permits on record for this parcel.':'No public permit data for '+(a.JURISDICTION||'this area')+' yet.')}
   catch(e){fill('pPermits','','Permit data unavailable here.')}}
@@ -556,8 +569,12 @@ const segInfo=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy,t=L2?((p[
 
 /* Outer boundary of several parcels: drop the lot lines they share, then join straight runs (and gentle curves) into single lot lines. */
 function lotOutline(parcels){
-  const f0=parcels[0].rings[0][0],P=planar(f0[0],f0[1]),TOL=0.4,ANG=4*Math.PI/180;
-  const polys=parcels.map(p=>p.rings.map(r=>r.map(P.fwd)));
+  const f0=parcels[0].rings[0][0],P=planar(f0[0],f0[1]);
+  const r=lotLinesXY(parcels.map(p=>p.rings.map(r=>r.map(P.fwd))),0.4);
+  return {area:r.area,perimeter:r.perimeter,lines:r.lines.map(l=>({len:l.len,latlngs:l.pts.map(P.inv),mid:P.inv(l.mid)}))}}
+// The same on flat x/y coordinates (meters on screen, State Plane feet for CAD). TOL is in those units.
+function lotLinesXY(polys,TOL){
+  const ANG=4*Math.PI/180;
   const E=polys.map(rs=>{const out=[];rs.forEach(r=>{for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];if(Math.hypot(b[0]-a[0],b[1]-a[1])>0.01)out.push([a,b])}});return out});
   let area=0;polys.forEach(rs=>{area+=Math.abs(rs.reduce((s,r)=>s+ringArea(r),0))});
   const segs=[];
@@ -579,7 +596,7 @@ function lotOutline(parcels){
   N.forEach((_,n)=>{if(!straight(n))adj[n].forEach(ei=>{if(!ed[ei].used)lines.push(walk(n,ei))})});
   ed.forEach((e,ei)=>{if(!e.used)lines.push(walk(e.u,ei))});
   const mid=(pts,len)=>{let h=len/2;for(let i=1;i<pts.length;i++){const s=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(h<=s){const t=s?h/s:0;return [pts[i-1][0]+t*(pts[i][0]-pts[i-1][0]),pts[i-1][1]+t*(pts[i][1]-pts[i-1][1])]}h-=s}return pts[pts.length-1]};
-  return {area,perimeter:lines.reduce((s,l)=>s+l.len,0),lines:lines.map(l=>({len:l.len,latlngs:l.pts.map(P.inv),mid:P.inv(mid(l.pts,l.len))}))}}
+  return {area,perimeter:lines.reduce((s,l)=>s+l.len,0),lines:lines.map(l=>({len:l.len,pts:l.pts,mid:mid(l.pts,l.len)}))}}
 
 const pLayer=L.layerGroup().addTo(map);let picked=[],pOut=null;
 function togglePick(f){const a=f.attributes,key=a.APN||a.OBJECTID,i=picked.findIndex(p=>p.key===key);
@@ -665,6 +682,360 @@ $('sform').addEventListener('submit',async e=>{e.preventDefault();$('q').blur();
     R.style.display='block';
     R.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;R.style.display='none';showParcel(fs[+b.dataset.i],true)}}
   catch(err){toast('Search failed: '+err.message,4000)}});
+
+/* ---------- export: image, PDF, CAD ---------- */
+// What is being exported: the multi-select set, a measurement, the open parcel, or the plain map view.
+function expContext(){
+  if(mode==='multi'&&picked.length)return {kind:'multi',feats:picked.map(p=>p.f)};
+  if(mode==='measure'&&mPts.length>1)return {kind:'measure'};
+  if(selFeature)return {kind:'parcel',feats:[selFeature]};
+  return {kind:'view'}}
+const addr1=a=>String(a.PHYSICAL_ADDRESS||'').replace(/\s+/g,' ').trim();
+function expTitle(c){
+  if(c.kind==='parcel'){const a=c.feats[0].attributes;return [addr1(a)||'Parcel '+(a.APN_DASH||a.APN),'APN '+(a.APN_DASH||a.APN||'')+(a.JURISDICTION?' · '+a.JURISDICTION:'')+' · Maricopa County, AZ']}
+  if(c.kind==='multi')return [c.feats.length+' parcels','APN '+c.feats.map(f=>f.attributes.APN_DASH||f.attributes.APN).join(', ')];
+  if(c.kind==='measure')return ['Measurement','Maricopa County, AZ'];
+  const m=map.getCenter();return ['Map view',m.lat.toFixed(5)+', '+m.lng.toFixed(5)+' · Maricopa County, AZ']}
+const fileBase=c=>{const t=c.kind==='parcel'?'parcel-'+(c.feats[0].attributes.APN_DASH||c.feats[0].attributes.APN):c.kind==='multi'?c.feats.length+'-parcels-'+(c.feats[0].attributes.APN_DASH||c.feats[0].attributes.APN):c.kind;
+  return (t+'-'+localISO(new Date())).replace(/[^A-Za-z0-9-]+/g,'-')};
+
+const loadImg=url=>new Promise((res,rej)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>res(i);i.onerror=()=>rej(new Error(new URL(url).hostname+' image didn'+"'"+'t load'));i.src=url});
+// Parcels in an envelope, paging past the Assessor's 1,000-feature limit (up to 3,000).
+async function parcelsIn(envJSON,sr,fields){
+  const q={geometry:envJSON,geometryType:'esriGeometryEnvelope',inSR:sr,spatialRel:'esriSpatialRelIntersects',outFields:fields||'APN',returnGeometry:true,outSR:sr,orderByFields:'OBJECTID',resultRecordCount:1000};
+  let out=[];for(let off=0;off<3000;off+=1000){const d=await arc(PARCELS+'/query',{...q,resultOffset:off});out=out.concat(d.features||[]);if(!d.exceededTransferLimit)break}
+  return out}
+
+// The area to draw, in map pixels at the current zoom: the selection with room around it, or the current view, widened to the given width/height ratio.
+function expFrame(c,aspect){
+  const z=map.getZoom();let b=null;
+  if(c.kind==='multi')b=L.latLngBounds(picked.flatMap(p=>p.rings.flat()));
+  else if(c.kind==='parcel'&&sel)b=sel.getBounds();
+  else if(c.kind==='measure')b=L.latLngBounds(mPts.map(m=>m.getLatLng()));
+  let nw,se;
+  if(b){nw=map.project(b.getNorthWest(),z);se=map.project(b.getSouthEast(),z);
+    const mpp=40075016.686*Math.cos(b.getCenter().lat*Math.PI/180)/(256*2**z),minW=45/mpp;  // at least ~150 ft across
+    const pad=Math.max(se.x-nw.x,se.y-nw.y)*.3+20;nw=nw.subtract([pad,pad]);se=se.add([pad,pad]);
+    if(se.x-nw.x<minW){const d=(minW-(se.x-nw.x))/2;nw.x-=d;se.x+=d}}
+  else{const pb=map.getPixelBounds();nw=pb.min;se=pb.max}
+  let w=se.x-nw.x,h=se.y-nw.y;const cx=(nw.x+se.x)/2,cy=(nw.y+se.y)/2;
+  if(w/h<aspect)w=h*aspect;else h=w/aspect;
+  return {z,nw:L.point(cx-w/2,cy-h/2),se:L.point(cx+w/2,cy+h/2)}}
+
+// Redraw the map for a frame onto a canvas W×H px: server-rendered rasters for imagery and overlays, then every line, dot and label on the map.
+async function renderMapCanvas(fr,W,H){
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  g.fillStyle='#0d1013';g.fillRect(0,0,W,H);
+  const k=W/(fr.se.x-fr.nw.x),u=Math.max(1,W/700);
+  const P=ll=>{const p=map.project(ll,fr.z);return [(p.x-fr.nw.x)*k,(p.y-fr.nw.y)*k]};
+  const llNW=map.unproject(fr.nw,fr.z),llSE=map.unproject(fr.se,fr.z),a=L.CRS.EPSG3857.project(llNW),b=L.CRS.EPSG3857.project(llSE);
+  const s=Math.min(1,4096/Math.max(W,H));
+  const ex=(base,o)=>loadImg(base+'/export?'+new URLSearchParams({bbox:[a.x,b.y,b.x,a.y].join(','),bboxSR:3857,imageSR:3857,size:Math.round(W*s)+','+Math.round(H*s),dpi:Math.round(96*u*s),
+    format:o.jpg?'jpg':'png32',transparent:!o.jpg,f:'image',...(o.layers?{layers:'show:'+o.layers}:{})}));
+  const under=[{img:ex(aerial._url.replace(/\/tile\/.*$/,''),{jpg:true}),op:1,need:true}];
+  for(const l of [zoningLayer,proposedZoning])if(map.hasLayer(l)&&fr.z>=l.o.minZoom)under.push({img:ex(l.url,{layers:l.layers}),op:l.o.opacity});
+  const over=[];
+  // Street names come from the same tiles as on screen: Esri's server leaves labels out when asked for a close-up image.
+  const tiles=(l)=>{const zt=Math.min(fr.z,l.options.maxNativeZoom||fr.z),f2=2**(fr.z-zt),cv2=document.createElement('canvas');cv2.width=W;cv2.height=H;const g2=cv2.getContext('2d');
+    const x0=Math.floor(fr.nw.x/f2/256),x1=Math.floor(fr.se.x/f2/256),y0=Math.floor(fr.nw.y/f2/256),y1=Math.floor(fr.se.y/f2/256),jobs=[];
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)jobs.push(loadImg(L.Util.template(l._url,{z:zt,x,y,s:'a'})).then(im=>g2.drawImage(im,(x*256*f2-fr.nw.x)*k,(y*256*f2-fr.nw.y)*k,256*f2*k+.5,256*f2*k+.5)).catch(()=>{}));
+    return Promise.all(jobs).then(()=>cv2)};
+  if(map.hasLayer(refLayer))over.push({img:tiles(refLayer),op:.9});
+  if(map.hasLayer(labelLayer)&&fr.z>=17)over.push({img:ex(MCA+'/ParcelLabel/MapServer',{}),op:1});
+  const groundFt=(fr.se.x-fr.nw.x)*40075016.686*Math.cos(llNW.lat*Math.PI/180)/(256*2**fr.z)*FT;
+  const parc=map.hasLayer(parcelGroup)&&groundFt<6000?parcelsIn(JSON.stringify({xmin:llNW.lng,ymin:llSE.lat,xmax:llSE.lng,ymax:llNW.lat,spatialReference:{wkid:4326}}),4326).catch(()=>null):Promise.resolve(null);
+  const got=async list=>Promise.all(list.map(j=>j.img.catch(e=>{if(j.need)throw e;return null})));
+  const [ui,oi,pf]=await Promise.all([got(under),got(over),parc]);
+  const paint=(imgs,list)=>imgs.forEach((im,i)=>{if(im){g.globalAlpha=list[i].op;g.drawImage(im,0,0,W,H);g.globalAlpha=1}});
+  paint(ui,under);
+  const flat=ll=>!ll.length?[]:(ll[0] instanceof L.LatLng?[ll]:ll.flatMap(flat));
+  const pathOf=(rings,close)=>{const p=new Path2D();rings.forEach(r=>{r.forEach((ll,i)=>{const [x,y]=P(ll);i?p.lineTo(x,y):p.moveTo(x,y)});if(close)p.closePath()});return p};
+  const style=(o,p)=>{if(o.fill){g.globalAlpha=o.fillOpacity??.2;g.fillStyle=o.fillColor||o.color;g.fill(p,'evenodd')}
+    if(o.stroke!==false){g.globalAlpha=o.opacity??1;g.strokeStyle=o.color;g.lineWidth=(o.weight??3)*u;g.lineJoin=g.lineCap='round';g.setLineDash(o.dashArray?String(o.dashArray).split(/[ ,]+/).map(v=>v*u):[]);g.stroke(p)}
+    g.globalAlpha=1;g.setLineDash([])};
+  // Lot lines: the export frame's own parcels (the map only holds what was on screen); fall back to what's loaded.
+  if(pf)pf.forEach(f=>style({color:'#ffd23f',weight:1.4,fill:false},pathOf(ringsToLatLngs(f.geometry).map(r=>r.map(p=>L.latLng(p))),true)));
+  else if(!pf&&map.hasLayer(parcelImg))paint([await ex(MCA+'/Parcels/MapServer',{layers:'0'}).catch(()=>null)],[{op:1}]);
+  paint(oi,over);
+  map.eachLayer(l=>{
+    if(!(l instanceof L.Path)||parcelGroup.hasLayer(l))return;
+    if(l instanceof L.CircleMarker){const [x,y]=P(l.getLatLng()),r=l instanceof L.Circle?(l._radius||0)*k:(l.options.radius||10)*u,p=new Path2D();p.arc(x,y,Math.max(r,1),0,Math.PI*2);style(l.options,p);return}
+    style(l.options,pathOf(flat(l.getLatLngs()),l instanceof L.Polygon))});
+  const decode=t=>{const d=document.createElement('textarea');d.innerHTML=t;return d.value};
+  map.eachLayer(l=>{
+    if(!(l instanceof L.Marker))return;const io=(l.options.icon&&l.options.icon.options)||{},html=String(io.html||''),cls=String(io.className||''),[x,y]=P(l.getLatLng());
+    if(x<-50||y<-50||x>W+50||y>H+50)return;
+    if(/class="case"/.test(html)){const s2=11*u;g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillStyle=(/background:([^;"]+)/.exec(html)||[])[1]||'#fff';g.strokeStyle='#111';g.lineWidth=2*u;g.fillRect(-s2/2,-s2/2,s2,s2);g.strokeRect(-s2/2,-s2/2,s2,s2);g.restore()}
+    else if(cls.includes('dimw')){const t=decode((/<span>([\s\S]*?)<\/span>/.exec(html)||[])[1]||'');g.font='600 '+12*u+'px Helvetica, Arial, sans-serif';const w=g.measureText(t).width+12*u,h=18*u;
+      g.fillStyle='rgba(0,0,0,.8)';g.beginPath();g.roundRect?g.roundRect(x-w/2,y-h/2,w,h,6*u):g.rect(x-w/2,y-h/2,w,h);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y+u/2);g.textAlign='start';g.textBaseline='alphabetic'}
+    else if(cls.includes('vtx')){const f=cls.includes('first');g.beginPath();g.arc(x,y,6*u,0,Math.PI*2);g.fillStyle=f?'#00e5ff':'#fff';g.fill();g.lineWidth=2*u;g.strokeStyle=f?'#fff':'#00a8bf';g.stroke()}
+    else if(/class="me"/.test(html)){g.beginPath();g.arc(x,y,8*u,0,Math.PI*2);g.fillStyle='#2f8cff';g.fill();g.lineWidth=3*u;g.strokeStyle='#fff';g.stroke()}});
+  // North arrow and scale bar
+  const ftPx=groundFt/W;
+  g.save();g.translate(W-34*u,38*u);g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.arc(0,0,22*u,0,Math.PI*2);g.fill();
+  g.fillStyle='#fff';g.beginPath();g.moveTo(0,-15*u);g.lineTo(8*u,9*u);g.lineTo(0,4*u);g.lineTo(-8*u,9*u);g.closePath();g.fill();
+  g.font='bold '+9*u+'px Helvetica, Arial, sans-serif';g.textAlign='center';g.fillText('N',0,19*u);g.restore();
+  const nice=[5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000].filter(v=>v/ftPx<=W*.28).pop()||5,bw=nice/ftPx,x0=14*u,y0=H-16*u;
+  g.fillStyle='rgba(0,0,0,.55)';g.fillRect(x0-8*u,y0-26*u,bw+16*u+40*u,34*u);
+  for(let i=0;i<4;i++){g.fillStyle=i%2?'#111':'#fff';g.fillRect(x0+bw*i/4,y0-6*u,bw/4,6*u)}g.strokeStyle='#fff';g.lineWidth=u;g.strokeRect(x0,y0-6*u,bw,6*u);
+  g.fillStyle='#fff';g.font=10*u+'px Helvetica, Arial, sans-serif';g.fillText('0',x0-3*u,y0-10*u);g.fillText(nice.toLocaleString('en-US')+' ft',x0+bw-6*u,y0-10*u);
+  return {canvas:cv,groundFt}}
+
+/* Page layout shared by the PNG and PDF writers: lists of drawing ops in points (1/72 in). */
+const INK=[.1,.12,.14],MUTE=[.42,.46,.5],RULE=[.8,.82,.85],ACC=[.6,.42,0];
+const mctx=document.createElement('canvas').getContext('2d');
+const FONT=(s,b)=>(b?'bold ':'')+s+'px Helvetica, Arial, sans-serif';
+const tw=(t,s,b)=>{mctx.font=FONT(s,b);return mctx.measureText(t).width};
+function wrap(str,w,s,b){const out=[];
+  for(const para of String(str).split('\n')){let line='';
+    for(const word of para.split(/\s+/).filter(Boolean)){const t=line?line+' '+word:word;if(tw(t,s,b)<=w){line=t;continue}
+      if(line)out.push(line);line=word;
+      while(tw(line,s,b)>w&&line.length>1){let n=line.length-1;while(n>1&&tw(line.slice(0,n),s,b)>w)n--;out.push(line.slice(0,n));line=line.slice(n)}}
+    out.push(line)}
+  return out}
+function pageWriter(W,H,paged){
+  const M=36,FOOT=22,pages=[];let ops,y;
+  const newPage=()=>{ops=[];pages.push(ops);y=M};newPage();
+  const room=h=>{if(paged&&y+h>H-M-FOOT&&y>M)newPage()};
+  const w={M,W,H,pages,get y(){return y},set y(v){y=v},room,ops:()=>ops,
+    text(str,o={}){const s=o.s||9,lh=s*(o.lh||1.32),x=o.x??M,ww=o.w??(W-M-x),lines=wrap(str,ww,s,o.b);
+      for(const t of lines){room(lh);ops.push({k:'t',x:o.right?W-M-tw(t,s,o.b):x,y:y+s,s,b:o.b,c:o.c||INK,str:t});y+=lh}},
+    rule(c){ops.push({k:'l',x1:M,y1:y,x2:W-M,y2:y,c:c||RULE,w:.6})},
+    head(t){room(40);y+=10;w.text(t,{s:11,b:true,c:ACC});y+=1;w.rule();y+=5},
+    kv(k,v,kw){const s=9,lh=s*1.32,ks=wrap(k,kw-8,s),vs=wrap(v||'—',W-2*M-kw,s),h=Math.max(ks.length,vs.length)*lh+2;room(h);
+      ks.forEach((t,i)=>ops.push({k:'t',x:M,y:y+s+i*lh,s,c:MUTE,str:t}));vs.forEach((t,i)=>ops.push({k:'t',x:M+kw,y:y+s+i*lh,s,c:INK,str:t}));y+=h},
+    item(lines,note){const s=8.5,lh=s*1.3;let n=0;const all=[];if(note)all.push([note,MUTE,false]);lines.forEach((t,i)=>all.push([t,i?INK:INK,i===0]));
+      const wr=all.map(([t,c,b])=>wrap(t,W-2*M-10,s,b).map(x=>[x,c,b])).flat();
+      room(Math.min(wr.length,4)*lh+6);ops.push({k:'l',x1:M,y1:y,x2:W-M,y2:y,c:RULE,w:.4});y+=3;
+      wr.forEach(([t,c,b])=>{room(lh);ops.push({k:'t',x:M+(n++?6:0),y:y+s,s,b,c,str:t});y+=lh});y+=3},
+    swatches(list){let x=M;const s=8.5;room(14);for(const [lab,col,diamond] of list){const tws=tw(lab,s)+22;if(x+tws>W-M){x=M;y+=13;room(14)}
+      ops.push({k:'r',x,y:y+2,w:7,h:7,c:col,d:diamond});ops.push({k:'t',x:x+11,y:y+9,s,c:INK,str:lab});x+=tws}y+=15}};
+  return w}
+const hexRGB=h=>{h=String(h).replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255)};
+const permitLines=p=>[cityTxt(p.city)+' · Permit '+p.num,p.type,[(p.status&&p.status!==(p.dateLabel||'Issued')?p.status+' · ':'')+(p.dateLabel||'Issued')+' '+fmtDate(p.date)+(p.expires?' · Expires '+fmtDate(p.expires):'')],p.addr,p.name&&String(p.name).trim(),p.scope,p.who,p.extra].flat().filter(Boolean).map(String);
+const caseLines=c=>[cityTxt(c.city)+' · '+c.num,c.type||'Case',c.status,...(c.dates||[]).filter(Boolean).map(d=>d[0]+': '+d[1]),c.zoning&&'Zoning '+c.zoning,c.addr,c.name,c.scope,c.who,c.link&&'Documents: '+c.link].filter(Boolean).map(String);
+const cityTxt=c=>c||'';
+
+// Lay out the whole export: title, the map, then the details for what's selected.
+async function buildPages(c,paperPt,paged){
+  const [W,H]=paperPt,w=pageWriter(W,H,paged),M=w.M,[title,sub]=expTitle(c),now=new Date();
+  let mapW=W-2*M,aspect=c.kind==='view'?Math.min(4/3,Math.max(3/4,innerWidth/innerHeight)):4/3,mapH=mapW/aspect;
+  const maxH=paged?Math.min(H*.62,H-2*M-120):H*.62;if(mapH>maxH){mapH=maxH;mapW=mapH*aspect}
+  const fr=expFrame(c,aspect),dpi=200;
+  const {canvas,groundFt}=await renderMapCanvas(fr,Math.round(mapW*dpi/72),Math.round(mapH*dpi/72));
+  w.text(now.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}),{s:9,c:MUTE,right:true});w.y-=12;
+  w.text(title,{s:16,b:true,w:W-2*M-110});w.text(sub,{s:9,c:MUTE});w.y+=4;
+  w.ops().push({k:'i',x:M+(W-2*M-mapW)/2,y:w.y,w:mapW,h:mapH,img:canvas});w.y+=mapH+4;
+  w.text('Aerial '+$('yr').value+' · Maricopa County Assessor'+(paged?' · Scale 1 in = '+Math.round(groundFt/(mapW/72)).toLocaleString('en-US')+' ft on a '+($('expPaper').value==='tabloid'?'11×17':'Letter')+' page':'')+' · North is up',{s:7.5,c:MUTE});
+  // Legend for what's in the frame
+  const inF=ll=>{const p=map.project(ll,fr.z);return p.x>=fr.nw.x&&p.x<=fr.se.x&&p.y>=fr.nw.y&&p.y<=fr.se.y};
+  const sw=new Map();
+  permitGroup.eachLayer(l=>{if(inF(l.getLatLng())){const col=l.options.fillColor,n=(CATS.find(x=>x[1]===col)||['Other'])[0];sw.set('Permit: '+n,[hexRGB(col),false])}});
+  caseGroup.eachLayer(l=>{if(l instanceof L.Marker&&inF(l.getLatLng())){const col=(/background:([^;"]+)/.exec(l.options.icon.options.html)||[])[1];if(col){const city=Object.keys(CITY_COL).find(k=>CITY_COL[k]===col)||'';sw.set(city+' case',[hexRGB(col),true])}}});
+  if(map.hasLayer(mhGroup))sw.set('Middle housing overlay',[hexRGB(MH_COL),false]);
+  if(sw.size){w.y+=4;w.swatches([...sw].map(([k,v])=>[k,v[0],v[1]]))}
+  const KW=120;
+  if(c.kind==='parcel'){
+    w.head('Parcel');
+    document.querySelectorAll('#infoBody dl dt').forEach(dt=>{const dd=dt.nextElementSibling;w.kv(dt.textContent.trim(),dd?dd.innerText.replace(/\s*\n\s*/g,' · ').trim():'',KW)});
+    const shp=document.querySelector('#shapeLink a');if(shp)w.kv('SHAPE PHX',shp.href,KW);
+    const recs=(r,lines,label)=>{w.head(label);
+      if(!r){w.text('Still loading when exported.',{c:MUTE});return}
+      if(!r.onR.length&&!r.nearR.length){w.text('None on record in the cities'+"'"+' public map data.',{c:MUTE});return}
+      r.onR.forEach(x=>w.item(lines(x)));
+      if(r.nearR.length){w.y+=4;w.text('Nearby (within '+Math.round(NEAR_M*3.28)+' ft; the city may have placed them just outside the lot line)',{s:8.5,b:true,c:MUTE});
+        r.nearR.forEach(([d,x])=>w.item(lines(x),'~'+Math.round(d*3.28)+' ft from this parcel'))}};
+    recs(parcelRecs.cases,caseLines,'Zoning & planning cases');
+    recs(parcelRecs.permits,permitLines,'Permits')}
+  else if(c.kind==='multi'&&pOut){
+    const asr=picked.every(p=>+p.f.attributes.LAND_SIZE>0)?picked.reduce((s,p)=>s+(+p.f.attributes.LAND_SIZE),0):0;
+    w.head('Combined site');
+    w.kv('Area',sfTxt(pOut.area)+(asr?' (Assessor lot sizes add up to '+Math.round(asr).toLocaleString('en-US')+' sf)':''),KW);
+    w.kv('Perimeter',ftTxt(pOut.perimeter),KW);
+    w.kv('Lot lines',pOut.lines.filter(l=>l.len*FT>=1).map(l=>ftTxt(l.len)).join(', '),KW);
+    w.head('Parcels');
+    picked.forEach(p=>{const a=p.f.attributes;w.item([addr1(a)||'No address','APN '+(a.APN_DASH||a.APN)+' · '+(a.OWNER_NAME||''),'Zoning (Assessor) '+(a.CITY_ZONING||'—')+' · Lot '+(a.LAND_SIZE?Math.round(a.LAND_SIZE).toLocaleString('en-US')+' sf':'—')+(a.CONST_YEAR?' · Built '+a.CONST_YEAR:'')])})}
+  else if(c.kind==='measure'){
+    const p=mPath(),segs=[];for(let i=1;i<p.length;i++)segs.push(ftTxt(map.distance(p[i-1],p[i])));
+    w.head('Measurement');
+    if(mClosed){w.kv('Area',sfTxt(mArea()),KW);w.kv('Perimeter',ftTxt(mTotal()),KW)}else w.kv('Distance',ftTxt(mTotal()),KW);
+    w.kv('Segments',segs.join(', '),KW)}
+  w.y+=10;w.text('Sources: Maricopa County Assessor (aerial, parcels, owner and value); City of Phoenix, Tempe, Mesa, Chandler, Scottsdale, Gilbert and Peoria GIS (zoning, permits, cases); Esri (street labels). Lot lines and measurements come from mapped parcel lines, not a survey.',{s:7,c:MUTE});
+  if(paged)w.pages.forEach((ops,i)=>ops.push({k:'t',x:M,y:H-M+8,s:7,c:MUTE,str:title+' · page '+(i+1)+' of '+w.pages.length}));
+  return {pages:w.pages,height:paged?H:w.y+M}}
+
+function drawOps(g,ops,S){
+  for(const o of ops){
+    if(o.k==='t'){g.font=FONT(o.s*S,o.b);g.fillStyle='rgb('+o.c.map(v=>Math.round(v*255))+')';g.fillText(o.str,o.x*S,o.y*S)}
+    else if(o.k==='l'){g.strokeStyle='rgb('+o.c.map(v=>Math.round(v*255))+')';g.lineWidth=o.w*S;g.beginPath();g.moveTo(o.x1*S,o.y1*S);g.lineTo(o.x2*S,o.y2*S);g.stroke()}
+    else if(o.k==='r'){g.fillStyle='rgb('+o.c.map(v=>Math.round(v*255))+')';if(o.d){g.save();g.translate((o.x+o.w/2)*S,(o.y+o.h/2)*S);g.rotate(Math.PI/4);g.fillRect(-o.w*S/2.6,-o.h*S/2.6,o.w*S/1.3,o.h*S/1.3);g.restore()}else g.fillRect(o.x*S,o.y*S,o.w*S,o.h*S)}
+    else if(o.k==='i')g.drawImage(o.img,o.x*S,o.y*S,o.w*S,o.h*S)}}
+async function makePNG(c){
+  const W=612,{pages,height}=await buildPages(c,[W,1e9],false);
+  const S=Math.min(2.5,Math.sqrt(16e6/(W*height)));  // stay under iOS's canvas size limit
+  const cv=document.createElement('canvas');cv.width=Math.round(W*S);cv.height=Math.round(height*S);const g=cv.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);drawOps(g,pages[0],S);
+  return new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error('Image too large for this device')),'image/png'))}
+
+// A small PDF writer: standard Helvetica text (WinAnsi), lines, boxes and JPEG images.
+const WIN={'€':128,'‚':130,'…':133,'‹':139,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'™':153,'›':155};
+const pdfStr=s=>{let o='';for(const ch of String(s)){let c=WIN[ch]||ch.codePointAt(0);if(c>255||(c>=127&&c<160&&!WIN[ch]))c=63;
+  o+=c===40||c===41||c===92?'\\'+String.fromCharCode(c):c<32?' ':c<127?String.fromCharCode(c):'\\'+c.toString(8).padStart(3,'0')}return '('+o+')'};
+const jpegOf=cv=>new Promise((res,rej)=>cv.toBlob(async b=>b?res(new Uint8Array(await b.arrayBuffer())):rej(new Error('JPEG failed')),'image/jpeg',.9));
+async function makePDF(c){
+  const paper=$('expPaper').value==='tabloid'?[792,1224]:[612,792],[W,H]=paper,{pages}=await buildPages(c,paper,true);
+  const enc=new TextEncoder(),objs=[];const add=parts=>{objs.push(parts);return objs.length};
+  const f=n=>(+n).toFixed(2).replace(/\.?0+$/,''),rgb=(c,op)=>c.map(f).join(' ')+' '+op;
+  add([]);add([]);  // 1 catalog, 2 pages (filled below)
+  const F1=add(['<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>']),F2=add(['<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>']);
+  const kids=[];
+  for(const ops of pages){let s='',xo='',n=0;
+    for(const o of ops){
+      if(o.k==='t')s+='BT /F'+(o.b?2:1)+' '+f(o.s)+' Tf '+rgb(o.c,'rg')+' '+f(o.x)+' '+f(H-o.y)+' Td '+pdfStr(o.str)+' Tj ET\n';
+      else if(o.k==='l')s+=f(o.w)+' w '+rgb(o.c,'RG')+' '+f(o.x1)+' '+f(H-o.y1)+' m '+f(o.x2)+' '+f(H-o.y2)+' l S\n';
+      else if(o.k==='r'){if(o.d){const cx=o.x+o.w/2,cy=H-(o.y+o.h/2),r=o.w/1.8;s+=rgb(o.c,'rg')+' '+[[0,r],[r,0],[0,-r],[-r,0]].map(([dx,dy],i)=>f(cx+dx)+' '+f(cy+dy)+(i?' l':' m')).join(' ')+' h f\n'}
+        else s+=rgb(o.c,'rg')+' '+f(o.x)+' '+f(H-o.y-o.h)+' '+f(o.w)+' '+f(o.h)+' re f\n'}
+      else if(o.k==='i'){const jp=await jpegOf(o.img),id=add(['<</Type/XObject/Subtype/Image/Width '+o.img.width+'/Height '+o.img.height+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jp.length+'>>\nstream\n',jp,'\nendstream']);
+        xo+='/Im'+(++n)+' '+id+' 0 R';s+='q '+f(o.w)+' 0 0 '+f(o.h)+' '+f(o.x)+' '+f(H-o.y-o.h)+' cm /Im'+n+' Do Q\n'}}
+    const cs=add(['<</Length '+s.length+'>>\nstream\n'+s+'endstream']);
+    kids.push(add(['<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</Font<</F1 '+F1+' 0 R/F2 '+F2+' 0 R>>/XObject<<'+xo+'>>>>/Contents '+cs+' 0 R>>']))}
+  objs[0]=['<</Type/Catalog/Pages 2 0 R>>'];objs[1]=['<</Type/Pages/Kids['+kids.map(k=>k+' 0 R').join(' ')+']/Count '+kids.length+'>>'];
+  const out=[new Uint8Array([37,80,68,70,45,49,46,52,10,37,226,227,207,211,10])];let len=out[0].length;const offs=[];
+  const push=p=>{const b=typeof p==='string'?enc.encode(p):p;out.push(b);len+=b.length};
+  objs.forEach((parts,i)=>{offs.push(len);push((i+1)+' 0 obj\n');parts.forEach(push);push('\nendobj\n')});
+  const xref=len;push('xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<</Size '+(objs.length+1)+'/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(out,{type:'application/pdf'})}
+
+/* CAD: DXF (R12) lot lines in Arizona State Plane Central feet, a copy moved to 0,0, and the aerial with a world file. */
+// Lat/lng to NAD83 / Arizona Central (EPSG:2223), international feet: transverse Mercator (Krüger series).
+const azCentral=(()=>{const a=6378137,f=1/298.257222101,n=f/(2-f),A=a/(1+n)*(1+n*n/4+n**4/64),al=[n/2-2*n*n/3+5*n**3/16,13*n*n/48-3*n**3/5,61*n**3/240],
+  k0=.9999,lon0=-(111+55/60)*Math.PI/180,c=2*Math.sqrt(n)/(1+n);
+  const tm=(lat,lng)=>{const p=lat*Math.PI/180,l=lng*Math.PI/180-lon0,t=Math.sinh(Math.atanh(Math.sin(p))-c*Math.atanh(c*Math.sin(p))),xi=Math.atan2(t,Math.cos(l)),eta=Math.atanh(Math.sin(l)/Math.sqrt(1+t*t));
+    let E=eta,N=xi;for(let j=1;j<=3;j++){E+=al[j-1]*Math.cos(2*j*xi)*Math.sinh(2*j*eta);N+=al[j-1]*Math.sin(2*j*xi)*Math.cosh(2*j*eta)}return [k0*A*E,k0*A*N]};
+  const N0=tm(31,-(111+55/60))[1];return ll=>{const [e,nn]=tm(ll.lat??ll[0],ll.lng??ll[1]);return [(e+213360)/.3048,(nn-N0)/.3048]}})();
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+// Uncompressed ZIP of [{name, data}].
+function zipBlob(files){
+  const enc=new TextEncoder(),parts=[],cd=[],d=new Date(),dt=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate(),tm=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1;let off=0;
+  for(const f of files){const nm=enc.encode(f.name),data=typeof f.data==='string'?enc.encode(f.data):f.data,crc=crc32(data),sz=data.length;
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(10,tm,true);h.setUint16(12,dt,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    parts.push(new Uint8Array(h.buffer),nm,data);cd.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+sz}
+  const cs=cd.reduce((s,p)=>s+p.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/zip'})}
+const LAYERS=[['SITE-LOTS',1],['SITE-BOUNDARY',4],['SITE-DIMS',2],['PARCELS',8],['PARCEL-APN',9],['MEASURE',6],['AERIAL-EXTENT',3],['NOTES',7]];
+function dxfText(ents,ext){
+  const g=[];const p=(c,v)=>g.push(c,v);
+  p(0,'SECTION');p(2,'HEADER');p(9,'$ACADVER');p(1,'AC1009');p(9,'$INSUNITS');p(70,2);
+  p(9,'$EXTMIN');p(10,ext[0].toFixed(3));p(20,ext[1].toFixed(3));p(30,0);p(9,'$EXTMAX');p(10,ext[2].toFixed(3));p(20,ext[3].toFixed(3));p(30,0);p(0,'ENDSEC');
+  p(0,'SECTION');p(2,'TABLES');p(0,'TABLE');p(2,'LTYPE');p(70,1);p(0,'LTYPE');p(2,'CONTINUOUS');p(70,0);p(3,'Solid line');p(72,65);p(73,0);p(40,'0.0');p(0,'ENDTAB');
+  p(0,'TABLE');p(2,'LAYER');p(70,LAYERS.length);LAYERS.forEach(([n,c])=>{p(0,'LAYER');p(2,n);p(70,0);p(62,c);p(6,'CONTINUOUS')});p(0,'ENDTAB');p(0,'ENDSEC');
+  p(0,'SECTION');p(2,'ENTITIES');
+  for(const e of ents){
+    if(e.t==='poly'){p(0,'POLYLINE');p(8,e.layer);p(66,1);p(10,0);p(20,0);p(30,0);p(70,e.closed?1:0);
+      e.pts.forEach(q=>{p(0,'VERTEX');p(8,e.layer);p(10,q[0].toFixed(4));p(20,q[1].toFixed(4));p(30,0)});p(0,'SEQEND');p(8,e.layer)}
+    else if(e.t==='text'){const s=String(e.str).replace(/[^\x20-\x7e]/g,'-');p(0,'TEXT');p(8,e.layer);p(10,e.x.toFixed(4));p(20,e.y.toFixed(4));p(30,0);p(40,e.h.toFixed(3));p(1,s);
+      if(e.rot)p(50,e.rot.toFixed(3));if(e.center){p(72,1);p(73,2);p(11,e.x.toFixed(4));p(21,e.y.toFixed(4));p(31,0)}}}
+  p(0,'ENDSEC');p(0,'EOF');
+  return g.join('\r\n')+'\r\n'}
+
+async function makeCAD(c,status){
+  const yr=$('yr').value,fmt=v=>v.toFixed(2),cleanAPN=s=>String(s||'').replace(/[^0-9A-Za-z]/g,'');
+  // The site in State Plane, straight from the Assessor
+  let site=[];
+  if(c.feats){status('Getting lot lines…');const apns=c.feats.map(f=>cleanAPN(f.attributes.APN)).filter(Boolean);
+    site=(await arc(PARCELS+'/query',{where:"APN IN ('"+apns.join("','")+"')",outFields:'APN,APN_DASH,PHYSICAL_ADDRESS',returnGeometry:true,outSR:2223})).features||[]}
+  let meas=null;
+  if(c.kind==='measure'){meas=mPath().map(azCentral);
+    // The map's lat/lng is WGS84; the Assessor's State Plane is NAD83, about a meter apart here. Measure that shift on the nearest parcel.
+    try{const p0=mPts[0].getLatLng(),qp=sr=>arc(PARCELS+'/query',{geometry:p0.lng+','+p0.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',distance:60,units:'esriSRUnit_Meter',outFields:'APN',orderByFields:'APN',resultRecordCount:1,returnGeometry:true,outSR:sr});
+      const [g4,g2]=await Promise.all([qp(4326),qp(2223)]),v4=g4.features[0].geometry.rings[0][0],v2=g2.features[0].geometry.rings[0][0],v=azCentral([v4[1],v4[0]]),dx=v2[0]-v[0],dy=v2[1]-v[1];
+      if(Math.hypot(dx,dy)<20)meas=meas.map(q=>[q[0]+dx,q[1]+dy])}catch(e){}}
+  const sitePts=site.length?site.flatMap(f=>f.geometry.rings.flat()):meas;
+  let bx0,by0,bx1,by1;
+  if(sitePts&&sitePts.length){const xs=sitePts.map(p=>p[0]),ys=sitePts.map(p=>p[1]);[bx0,by0,bx1,by1]=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+    const pad=Math.max(60,Math.max(bx1-bx0,by1-by0)*.35);bx0-=pad;by0-=pad;bx1+=pad;by1+=pad}
+  else{const b=map.getBounds(),cs=[b.getNorthWest(),b.getNorthEast(),b.getSouthWest(),b.getSouthEast()].map(azCentral);
+    [bx0,by0,bx1,by1]=[Math.min(...cs.map(p=>p[0])),Math.min(...cs.map(p=>p[1])),Math.max(...cs.map(p=>p[0])),Math.max(...cs.map(p=>p[1]))]}
+  if(bx1-bx0>6000||by1-by0>6000)throw new Error('That area is too big for CAD. Zoom in to a few blocks, or select parcels first.');
+  // Aerial: as sharp as the server allows (about 3 in per pixel), up to 4,096 px a side
+  const px=Math.max(.25,Math.ceil(Math.max(bx1-bx0,by1-by0)/4096*100)/100),iw=Math.ceil((bx1-bx0)/px),ih=Math.ceil((by1-by0)/px);
+  bx1=bx0+iw*px;by1=by0+ih*px;
+  status('Getting parcels and the '+yr+' aerial…');
+  const env2223=JSON.stringify({xmin:bx0,ymin:by0,xmax:bx1,ymax:by1,spatialReference:{wkid:2223}});
+  const aerialURL=MCA+'/Imagery/Aerials'+yr+'/MapServer/export?'+new URLSearchParams({bbox:[bx0,by0,bx1,by1].join(','),bboxSR:2223,imageSR:2223,size:iw+','+ih,format:'jpg',compressionQuality:85,f:'image'});
+  const [others,jpg]=await Promise.all([parcelsIn(env2223,2223,'APN,APN_DASH'),fetch(aerialURL).then(r=>{if(!r.ok)throw new Error('Aerial didn'+"'"+'t load');return r.arrayBuffer()}).then(b=>new Uint8Array(b))]);
+  status('Building the drawing…');
+  const siteAPN=new Set(site.map(f=>f.attributes.APN));
+  const W=bx1-bx0,th=Math.min(12,Math.max(1.5,W/120));  // text height in feet, scaled to the area
+  const ents=[];
+  const cen=r=>{let x=0,y=0;r.forEach(q=>{x+=q[0];y+=q[1]});return [x/r.length,y/r.length]};
+  for(const f of others){if(siteAPN.has(f.attributes.APN))continue;
+    f.geometry.rings.forEach(r=>ents.push({t:'poly',layer:'PARCELS',pts:r.slice(0,-1),closed:true}));
+    const r0=f.geometry.rings[0];if(r0)ents.push({t:'text',layer:'PARCEL-APN',x:cen(r0)[0],y:cen(r0)[1],h:th*.6,str:f.attributes.APN_DASH||f.attributes.APN,center:true})}
+  for(const f of site){f.geometry.rings.forEach(r=>ents.push({t:'poly',layer:'SITE-LOTS',pts:r.slice(0,-1),closed:true}));
+    const r0=f.geometry.rings[0];if(r0)ents.push({t:'text',layer:'PARCEL-APN',x:cen(r0)[0],y:cen(r0)[1],h:th*.8,str:f.attributes.APN_DASH||f.attributes.APN,center:true})}
+  let out=null;
+  if(site.length){out=lotLinesXY(site.map(f=>f.geometry.rings.map(r=>r.slice(0,-1))),1.3);
+    const sc=cen(site.flatMap(f=>f.geometry.rings[0]||[]));
+    out.lines.forEach(l=>{ents.push({t:'poly',layer:'SITE-BOUNDARY',pts:l.pts,closed:false});
+      if(l.len<1)return;const a=l.pts[0],b=l.pts[l.pts.length-1];let ang=Math.atan2(b[1]-a[1],b[0]-a[0]);let nx=-Math.sin(ang),ny=Math.cos(ang);
+      if((l.mid[0]+nx-sc[0])**2+(l.mid[1]+ny-sc[1])**2<(l.mid[0]-sc[0])**2+(l.mid[1]-sc[1])**2){nx=-nx;ny=-ny}  // put the label outside the site
+      let deg=ang*180/Math.PI;if(deg>90)deg-=180;if(deg<=-90)deg+=180;
+      ents.push({t:'text',layer:'SITE-DIMS',x:l.mid[0]+nx*th*.9,y:l.mid[1]+ny*th*.9,h:th,str:fmt(l.len)+"'",rot:deg,center:true})})}
+  if(meas){ents.push({t:'poly',layer:'MEASURE',pts:mClosed?meas.slice(0,-1):meas,closed:mClosed})}
+  ents.push({t:'poly',layer:'AERIAL-EXTENT',pts:[[bx0,by0],[bx1,by0],[bx1,by1],[bx0,by1]],closed:true});
+  // Local copy: the site's lower-left corner (whole feet) becomes 0,0
+  const sp=sitePts&&sitePts.length?sitePts:[[bx0,by0]],ox=Math.floor(Math.min(...sp.map(p=>p[0]))),oy=Math.floor(Math.min(...sp.map(p=>p[1])));
+  const [title]=expTitle(c),base=fileBase(c),notes=(dx,dy,label)=>[title,label,'Lot lines from Maricopa County Assessor maps, not a survey.','Aerial '+yr+': lower-left '+fmt(bx0-dx)+', '+fmt(by0-dy)+' · '+fmt(W)+' x '+fmt(by1-by0)+' ft (layer AERIAL-EXTENT)'].map((s,i)=>({t:'text',layer:'NOTES',x:bx0-dx+th,y:by1-dy-th*(1.6+i*1.5),h:th*(i?.7:1),str:s}));
+  const shift=(e,dx,dy)=>e.t==='poly'?{...e,pts:e.pts.map(q=>[q[0]-dx,q[1]-dy])}:{...e,x:e.x-dx,y:e.y-dy};
+  const dxfSP=dxfText(ents.concat(notes(0,0,'Arizona State Plane Central (NAD83, EPSG:2223), international feet')),[bx0,by0,bx1,by1]);
+  const dxfLocal=dxfText(ents.concat(notes(ox,oy,'Local feet: 0,0 = State Plane E '+ox+', N '+oy)).map(e=>shift(e,ox,oy)),[bx0-ox,by0-oy,bx1-ox,by1-oy]);
+  const aer='aerial-'+yr;
+  const jgw=[px,0,0,-px,bx0+px/2,by1-px/2].map(v=>v.toFixed(6)).join('\r\n')+'\r\n';
+  const readme=[title,'Exported '+new Date().toLocaleString('en-US')+' from Parcel Map. Lot lines come from Maricopa County Assessor maps, not a survey.','',
+    'FILES',
+    base+'-stateplane.dxf   Lot lines in Arizona State Plane Central (NAD83, EPSG:2223), international feet.',
+    base+'-local.dxf        The same drawing moved so the site'+"'"+'s lower-left corner is near 0,0. Easier for Revit.',
+    aer+'.jpg + '+aer+'.jgw   Assessor '+yr+' aerial and its world file (State Plane).','',
+    'LAYERS',
+    'SITE-LOTS      the selected parcel(s)','SITE-BOUNDARY  outer lot lines of the site, joined where straight','SITE-DIMS      lot line lengths in feet','PARCELS        neighboring parcels',
+    'PARCEL-APN     parcel numbers','MEASURE        your measurement, if any','AERIAL-EXTENT  outline of the aerial image','NOTES          title and placement notes','',
+    'Lengths are State Plane grid distances. Around Phoenix they run about 0.02% shorter than ground distances (0.04 ft per 200 ft).','',
+    'LOCAL ORIGIN',
+    'Local 0,0 is State Plane E '+ox+', N '+oy+'. Add those to local coordinates to get State Plane.','',
+    'PLACING THE AERIAL (it is '+iw+' x '+ih+' px, '+px+' ft per pixel, '+fmt(W)+' x '+fmt(by1-by0)+' ft)',
+    'State Plane drawing: lower-left corner '+fmt(bx0)+', '+fmt(by0),
+    'Local drawing:       lower-left corner '+fmt(bx0-ox)+', '+fmt(by0-oy),
+    'Civil 3D, Map 3D, QGIS, ArcGIS: keep the .jgw next to the .jpg and the image places itself in State Plane.',
+    'AutoCAD: IMAGEATTACH the .jpg at the lower-left corner above. If it comes in at the wrong size, use ALIGN or SCALE to fit it to the AERIAL-EXTENT rectangle.',
+    'Revit: Insert > Import CAD, choose the local DXF, set Import units to Feet and Positioning to Auto - Origin to Origin. Then Insert > Image, and move and scale the image so its corners match the AERIAL-EXTENT rectangle.',''].join('\r\n');
+  return zipBlob([{name:base+'-stateplane.dxf',data:dxfSP},{name:base+'-local.dxf',data:dxfLocal},{name:aer+'.jpg',data:jpg},{name:aer+'.jgw',data:jgw},{name:'README.txt',data:readme}])}
+
+// Hand the file over. iPhone needs a fresh tap to open the share sheet, so offer a button once it's ready.
+function offerFile(blob,name){
+  const file=new File([blob],name,{type:blob.type}),url=URL.createObjectURL(blob),sz=blob.size>1e6?(blob.size/1e6).toFixed(1)+' MB':Math.max(1,Math.round(blob.size/1e3))+' KB';
+  const share=navigator.canShare&&matchMedia('(pointer:coarse)').matches&&navigator.canShare({files:[file]});
+  $('expOut').innerHTML='<b>'+esc(name)+'</b> · '+sz+'<div class="row">'+(share?'<button class="btn" id="expShare" style="border-color:var(--acc)">Save or share…</button>':'')+
+    '<a class="btn"'+(share?'':' style="border-color:var(--acc)"')+' href="'+url+'" download="'+esc(name)+'">Download</a></div>';
+  if(share)$('expShare').addEventListener('click',async()=>{try{await navigator.share({files:[file],title:name})}catch(e){if(e.name!=='AbortError')toast('Sharing failed. Use Download.')}})}
+let expBusy=false;
+async function runExport(fmt){
+  if(expBusy)return;expBusy=true;const out=$('expOut'),c=expContext(),status=t=>{out.textContent=t};
+  document.querySelectorAll('[data-fmt]').forEach(b=>b.disabled=true);
+  try{let blob,name;const base=fileBase(c);
+    if(fmt==='cad'){blob=await makeCAD(c,status);name=base+'-cad.zip'}
+    else{status('Drawing the map…');blob=fmt==='pdf'?await makePDF(c):await makePNG(c);name=base+'.'+fmt}
+    offerFile(blob,name)}
+  catch(e){status('Export failed: '+(e.message||e))}
+  finally{expBusy=false;document.querySelectorAll('[data-fmt]').forEach(b=>b.disabled=false)}}
+document.querySelectorAll('[data-fmt]').forEach(b=>b.addEventListener('click',()=>runExport(b.dataset.fmt)));
+$('expBtn').addEventListener('click',()=>{
+  if($('exp').classList.contains('open')){closeSheets();if(selFeature)openSheet('info');return}
+  const c=expContext(),[t]=expTitle(c);
+  $('expWhat').textContent=c.kind==='parcel'?'Parcel: '+t:c.kind==='multi'?t+' selected':c.kind==='measure'?'Your measurement':'The current map view. Open a parcel or select several to export their details.';
+  $('expOut').textContent='';openSheet('exp')});
 
 /* ---------- live location ---------- */
 let watchId=null,meMarker=null,meCircle=null,follow=false,firstFix=true;
