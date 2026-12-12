@@ -28,6 +28,15 @@ async function shareParcel(a){
   if(navigator.share){try{await navigator.share({title,text:title+' · APN '+(a.APN_DASH||apn),url});return}catch(e){if(e.name==='AbortError')return}}
   try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url)}}
 const val=v=>(v==null||String(v).trim()==='')?'—':esc(String(v).trim());
+// Maricopa County Recorder. The plat search lists every map recorded at a book and page.
+// A deed has no stable public link of its own, so search the owner's name on the day it was recorded;
+// the deed's number shows in the list and opens a free preview.
+const REC='https://recorder.maricopa.gov/recording/';
+const platURL=a=>{const b=parseInt(a.MCR_BOOK,10),p=parseInt(a.MCR_PAGE,10);return b>0&&p>0?REC+'map-results.html?book='+b+'&page='+p:''};
+const recNum=n=>{n=String(n||'').trim();return /^\d{11}$/.test(n)?n.slice(0,4)+'-'+n.slice(4):''};
+function deedURL(a){const n=recNum(a.DEED_NUMBER),d=+a.DEED_DATE,o=String(a.OWNER_NAME||'').split('/')[0].trim();
+  if(!n||!(d>0)||!o)return '';const day=new Date(d).toISOString().slice(0,10);
+  return REC+'document-search-results.html?'+new URLSearchParams({businessNames:o,beginDate:day,endDate:day})}
 
 /* Parcel sheet layout: key-fact tiles, folding sections with a one-line summary, and icons for the action row */
 const ICON={dir:'<svg viewBox="0 0 24 24"><path d="M21.7 11.3 12.7 2.3a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5z"/></svg>',
@@ -112,9 +121,10 @@ async function showParcel(feature,fly){
    '<dt>Living area</dt><dd>'+(a.LIVING_SPACE?esc(a.LIVING_SPACE)+' sf':'—')+'</dd>'+
    '<dt>Use code</dt><dd>'+val(a.PUC)+'</dd>'+
    '<dt>Subdivision</dt><dd>'+(a.SUBNAME?lk(assessorQ(a.SUBNAME),val(a.SUBNAME)+(a.LOT_NUM?' · Lot '+esc(a.LOT_NUM):'')):'—')+'</dd>'+
-
+   (platURL(a)?'<dt>Recorded plat</dt><dd id="platLk">'+lk(platURL(a),'Book '+parseInt(a.MCR_BOOK,10)+', page '+parseInt(a.MCR_PAGE,10))+' <span class="m">· shows lot lines, easements and plat notes</span></dd>':'')+
    '<dt>Last sale</dt><dd>'+lk(asrURL,val(a.SALE_DATE)+(a.SALE_PRICE?' · '+money(a.SALE_PRICE):''))+'</dd>'+
-   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>'+src('Maricopa County Assessor parcel records (tax year '+val(a.TAX_YR_CUR)+'); zoning from each city'+"'"+'s map; FEMA flood map; AZGS fissure maps; USGS elevation. Tap a value to copy it.'),esc(String(a.OWNER_NAME||'').trim()))+
+   (deedURL(a)?'<dt>Deed</dt><dd id="deedLk">'+lk(deedURL(a),'Recording '+recNum(a.DEED_NUMBER))+' <span class="m">· at the County Recorder</span></dd>':'')+
+   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>'+src('Maricopa County Assessor parcel records (tax year '+val(a.TAX_YR_CUR)+'); zoning from each city'+"'"+'s map; FEMA flood map; AZGS fissure maps; USGS elevation; plats and deeds at the Maricopa County Recorder. Tap a value to copy it.'),esc(String(a.OWNER_NAME||'').trim()))+
    sec('tax','Values &amp; taxes','<div>'+valuesHTML(a,asrURL)+'</div>'+src('Values and legal class: Maricopa County Assessor (tax years '+val(a.TAX_YR_PREV)+' and '+val(a.TAX_YR_CUR)+'). Tax rates: Maricopa County, '+TAX_RATE_YR+'.'),shortMoney(numV(a.FCV_CUR))+' value')+
    sec('build','What can I build?','<div id="bHere">'+SK_LINES+'</div>'+src('Homes, footprint and ADU rules worked out from the city'+"'"+'s zoning standards and state ADU law (A.R.S. 9-461.18). A first look, not a zoning review.'),SK)+
    sec('zone','Zoning standards','<div id="zStd">'+SK_LINES+'</div>'+src('Standards typed in from each city'+"'"+'s zoning code; the code links are the official text. Planned developments set their own.'),SK)+

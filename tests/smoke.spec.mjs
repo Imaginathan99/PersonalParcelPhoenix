@@ -41,6 +41,17 @@ test('homeowner credit applies to an owner-occupied home', async ({page}) => {
   await expect(page.locator('#taxZ')).toContainText('homeowner credit');
 });
 
+test('the Property section links the recorded plat and the deed at the County Recorder', async ({page}) => {
+  await page.goto('/?apn=17325832A');   // Sunrise Villas, MCR 162-15; warranty deed 2022-0740357 recorded 9-28-2022
+  const plat = page.locator('#platLk a'), deed = page.locator('#deedLk a');
+  await expect(plat).toHaveText('Book 162, page 15');
+  await expect(plat).toHaveAttribute('href', 'https://recorder.maricopa.gov/recording/map-results.html?book=162&page=15');
+  await expect(deed).toHaveText('Recording 2022-0740357');
+  const u = new URL(await deed.getAttribute('href'));
+  expect(u.origin + u.pathname).toBe('https://recorder.maricopa.gov/recording/document-search-results.html');
+  expect(Object.fromEntries(u.searchParams)).toEqual({businessNames: 'DALE E KENNEY TRUST', beginDate: '2022-09-28', endDate: '2022-09-28'});
+});
+
 test('address search opens the parcel', async ({page}) => {
   await page.goto('/');
   await page.waitForFunction(() => typeof map !== 'undefined');
