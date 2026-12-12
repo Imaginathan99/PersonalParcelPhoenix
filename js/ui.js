@@ -130,3 +130,17 @@ for(const s of document.querySelectorAll('.sheet')){let y0=null,dy=0,raw=0,pts=[
 $('layersBtn').addEventListener('click',()=>{if($('layers').classList.contains('open'))closeSheets();else{openSheet('layers');listAreas()}});
 document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c){closeSheets();if(c.dataset.close==='info')clearSel();else if(c.dataset.close==='exp'&&selFeature)openSheet('info')}});
 
+/* Back closes things: a sheet, the Tools menu or an active tool adds one history entry when it opens,
+   so the phone's Back gesture (or the browser's Back button) closes it instead of leaving the app. */
+{let ours=false,ignore=0,t=null;
+  const top=()=>{const m=$('toolsMenu');if(m&&!m.hidden)return 'menu';const s=document.querySelector('.sheet.open');if(s)return s;return $('tool')&&!$('tool').hidden?'tool':null};
+  const sync=()=>{clearTimeout(t);t=setTimeout(()=>{const open=!!top();
+    if(open&&!ours){history.pushState({pm:1},'');ours=true}
+    else if(!open&&ours){ours=false;if(history.state&&history.state.pm){ignore++;history.back()}}},80)};
+  addEventListener('popstate',()=>{if(ignore){ignore--;return}if(!ours)return;ours=false;const x=top();
+    if(x==='menu')$('toolsBtn').click();
+    else if(x==='tool')$('tDone').click();
+    else if(x){const c=x.querySelector('[data-close]');if(c)c.click();else closeSheets()}
+    sync()});
+  const obs=new MutationObserver(sync);
+  document.querySelectorAll('.sheet,#tool,#toolsMenu').forEach(el=>obs.observe(el,{attributes:true,attributeFilter:['class','hidden']}))}

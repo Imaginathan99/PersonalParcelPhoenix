@@ -67,6 +67,14 @@ button,input,select{font:inherit;color:inherit}
 #side .ib:active{background:var(--fill-hi)}
 #locBtn.on{color:var(--blue)}
 #side #locBtn.follow{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(10,132,255,.5)}
+/* Tools menu: the less-used tools, with labels, opening beside the rail */
+#toolsMenu{position:fixed;z-index:1002;right:76px;bottom:calc(env(safe-area-inset-bottom) + 22px);min-width:220px;padding:6px;border-radius:24px;background:var(--sheen),var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--rim),var(--lift);transform-origin:right bottom;animation:pop .35s var(--spring) both}
+#toolsMenu[hidden]{display:none}
+#toolsMenu .ib{display:flex;align-items:center;gap:12px;width:100%;height:48px;border-radius:16px;padding:0 14px 0 12px;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:16px;font-weight:500;text-align:left;justify-content:flex-start}
+#toolsMenu .ib:hover{background:var(--fill)}#toolsMenu .ib:active{background:var(--fill-hi);transform:none}
+#toolsMenu .ib svg{flex:none}#toolsBtn svg circle{fill:currentColor;stroke:none}
+#toolsMenu .ib.act{background:var(--acc);color:#111}
+#side #toolsBtn.act{background:var(--acc);color:#111}
 #side .ib.act{background:var(--acc);color:#111;box-shadow:0 4px 14px rgba(255,214,10,.4)}
 
 /* multi-select & measure panel */
@@ -186,6 +194,12 @@ dt.long{grid-column:1/-1;margin-top:4px}dd.long{grid-column:1/-1;text-align:left
 .opt select option{background:#1c1f24;color:var(--ink)}
 .opt input[type=number],.opt input[type=text]{-webkit-appearance:none;appearance:none;background:var(--fill);border:0;border-radius:14px;padding:8px 12px;font-size:16px;color:var(--ink);width:96px;min-width:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
 .opt input[type=text]{width:130px}
+/* every control at least 44 px tall (Apple's minimum tap target); the whole row of a switch is its label */
+.opt select,.opt input[type=number],.opt input[type=text]{min-height:44px}
+.opt label{align-self:stretch;display:flex;flex-direction:column;justify-content:center;cursor:pointer}
+/* links inside a sentence stay in the sentence */
+.sub a.lk,.m a.lk,p a.lk,li a.lk{display:inline;padding:0}
+.permit>a.lk{padding:10px 0;min-height:44px}
 .opt input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 ul.ck{list-style:none;margin:4px 0 6px;padding:0}ul.ck li{padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
 ul.ck label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}ul.ck input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--green)}
@@ -234,11 +248,14 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
 <div id="side">
   <button class="ib" id="findBtn" aria-label="Find lots" title="Find lots"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg></button>
   <button class="ib" id="savedBtn" aria-label="Saved parcels" title="Saved parcels"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg></button>
-  <button class="ib" id="expBtn" aria-label="Export image, PDF or CAD" title="Export"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></button>
-  <button class="ib" id="multiBtn" aria-label="Select several parcels" title="Select several parcels"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="1.5"/><rect x="10" y="10" width="11" height="11" rx="1.5"/></svg></button>
-  <button class="ib" id="skBtn" aria-label="Sketch a building on the open parcel" title="Sketch a building"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
-  <button class="ib" id="measBtn" aria-label="Measure distance" title="Measure distance"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/></svg></button>
+  <button class="ib" id="toolsBtn" aria-label="Tools" title="Tools" aria-expanded="false" aria-controls="toolsMenu"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
   <button class="ib" id="locBtn" aria-label="Show my location"><svg viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2z"/></svg></button>
+</div>
+<div id="toolsMenu" aria-label="Tools" hidden>
+  <button class="ib tm" id="measBtn" aria-label="Measure distance" title="Measure distance"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/></svg><span>Measure</span></button>
+  <button class="ib tm" id="skBtn" aria-label="Sketch a building on the open parcel" title="Sketch a building"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg><span>Sketch a building</span></button>
+  <button class="ib tm" id="multiBtn" aria-label="Select several parcels" title="Select several parcels"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="1.5"/><rect x="10" y="10" width="11" height="11" rx="1.5"/></svg><span>Select several parcels</span></button>
+  <button class="ib tm" id="expBtn" aria-label="Export image, PDF or CAD" title="Export"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Export image, PDF or CAD</span></button>
 </div>
 <div id="toast" role="status"></div>
 <div id="offline" style="display:none">Offline · showing saved data</div>
@@ -365,7 +382,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-12a</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-12b</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 

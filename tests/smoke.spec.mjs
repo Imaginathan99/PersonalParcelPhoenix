@@ -90,3 +90,41 @@ test('parcel sheet: opens at half height, More reveals the extra actions, draggi
   // Sections fold to a one-line summary
   await expect(page.locator('#sum-sales')).toHaveText(/\d+ sales?|None/, {timeout: 45000});
 });
+
+test('Back closes the open sheet, the Tools menu and an active tool instead of leaving the app', async ({page}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => typeof showParcel === 'function' && typeof PARCELS !== 'undefined');
+  const url = page.url();
+  // Tools menu
+  await page.click('#toolsBtn');
+  await expect(page.locator('#toolsMenu')).toBeVisible();
+  await expect(page.locator('#toolsMenu')).toContainText('Measure');
+  await page.waitForTimeout(200);
+  await page.goBack();
+  await expect(page.locator('#toolsMenu')).toBeHidden();
+  expect(page.url()).toBe(url);
+  // Parcel sheet, then the checklist on top: Back returns to the parcel, Back again closes it
+  await page.evaluate(async () => {const d = await arc(PARCELS + '/query', {where: "APN='16227012A'", outFields: '*', returnGeometry: true, outSR: 4326, geometryPrecision: 6}); showParcel(d.features[0], false);});
+  await expect(page.locator('#info')).toHaveClass(/open/);
+  await page.click('#moreBtn');
+  await page.click('#chkBtn');
+  await expect(page.locator('#chk')).toHaveClass(/open/);
+  await page.waitForTimeout(200);
+  await page.goBack();
+  await expect(page.locator('#chk')).not.toHaveClass(/open/);
+  await expect(page.locator('#info')).toHaveClass(/open/);
+  await page.waitForTimeout(200);
+  await page.goBack();
+  await expect(page.locator('#info')).not.toHaveClass(/open/);
+  expect(page.url()).toBe(url);
+  // Measuring: the Tools button lights up, and Back ends the tool
+  await page.click('#toolsBtn');
+  await page.click('#measBtn');
+  await expect(page.locator('#tool')).toBeVisible();
+  await expect(page.locator('#toolsBtn')).toHaveClass(/act/);
+  await page.waitForTimeout(200);
+  await page.goBack();
+  await expect(page.locator('#tool')).toBeHidden();
+  await expect(page.locator('#toolsBtn')).not.toHaveClass(/act/);
+  expect(page.url()).toBe(url);
+});

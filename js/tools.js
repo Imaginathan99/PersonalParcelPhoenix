@@ -175,3 +175,13 @@ $('tCopy').addEventListener('click',async()=>{let t='';
   if(!t){toast('Nothing to copy yet');return}
   try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast(t.split('\n')[0],4000)}});
 
+/* Tools menu: measure, sketch, select several and export, with labels, behind one button in the rail */
+{const btn=$('toolsBtn'),menu=$('toolsMenu');
+  const show=on=>{menu.hidden=!on;btn.setAttribute('aria-expanded',on)};
+  btn.addEventListener('click',e=>{e.stopPropagation();show(menu.hidden)});
+  menu.addEventListener('click',e=>{if(e.target.closest('.ib'))show(false)});
+  document.addEventListener('click',e=>{if(!menu.hidden&&!e.target.closest('#toolsMenu,#toolsBtn'))show(false)},true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){show(false);btn.focus()}});
+  // The rail's Tools button lights up while one of its tools is on, so it's clear how you got into that mode.
+  const sync=()=>btn.classList.toggle('act',!!menu.querySelector('.ib.act'));
+  new MutationObserver(sync).observe(menu,{subtree:true,attributes:true,attributeFilter:['class']})}
