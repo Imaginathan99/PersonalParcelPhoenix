@@ -128,3 +128,35 @@ test('Back closes the open sheet, the Tools menu and an active tool instead of l
   await expect(page.locator('#toolsBtn')).not.toHaveClass(/act/);
   expect(page.url()).toBe(url);
 });
+
+test('first visit shows one hint; Got it dismisses it for good', async ({page}) => {
+  await page.goto('/');
+  await expect(page.locator('#hint')).toContainText('Look up any lot');
+  await page.click('#hintOk');
+  await expect(page.locator('#hint')).toHaveCount(0);
+  await page.reload();
+  await page.waitForFunction(() => typeof map !== 'undefined');
+  await page.waitForTimeout(500);
+  await expect(page.locator('#hint')).toHaveCount(0);
+});
+
+test('sections name their sources, and tapping a value copies it', async ({page, context}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/?apn=16227012A');
+  await expect(page.locator('#tTax')).toHaveText('$1,366', {timeout: 45000});
+  await expect(page.locator('#infoBody .src').first()).toContainText('Maricopa County Assessor');
+  await page.locator('#infoBody .fact').first().click();
+  await expect(page.locator('#toast')).toContainText('Copied: 0.63 ac');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('0.63 ac');
+});
+
+test('wide screens show the parcel sheet as a side panel on the left', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.goto('/?apn=16227012A');
+  await expect(page.locator('#info')).toHaveClass(/open/);
+  await page.waitForTimeout(900);
+  const b = await page.locator('#info').boundingBox();
+  expect(b.x).toBeLessThan(20);
+  expect(b.width).toBeLessThan(420);
+  expect(b.height).toBeGreaterThan(600);
+});

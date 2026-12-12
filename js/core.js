@@ -32,7 +32,9 @@ const start=store.get('view',{c:[33.4484,-112.074],z:12});
 // No tile fade: imagery shows the moment it arrives, instead of lines sitting over gray while tiles fade in.
 const map=L.map('map',{zoomControl:false,maxZoom:22,attributionControl:true,fadeAnimation:false}).setView(start.c,start.z);
 $('boot').remove();
-if(location.protocol!=='https:'||window.self!==window.top)setTimeout(()=>toast('Opened as '+(location.protocol==='https:'?'an embedded preview':'a local file')+'. Data and GPS only work at an https web address in Safari.',8000),600);
+// Warn when data won't load: a file opened straight from disk, a plain-http address, or an embedded preview. A local dev server is fine.
+const devHost=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+if((location.protocol!=='https:'&&!devHost)||window.self!==window.top)setTimeout(()=>toast('Opened as '+(location.protocol==='https:'?'an embedded preview':location.protocol==='file:'?'a local file':'a plain http address')+'. Data and GPS only work at an https web address in Safari.',8000),600);
 map.attributionControl.setPrefix(false);
 map.on('moveend',()=>store.set('view',{c:[map.getCenter().lat,map.getCenter().lng],z:map.getZoom()}));
 

@@ -33,7 +33,7 @@ swipe.querySelector('.sw-x').addEventListener('click',()=>stopCompare());
     h.addEventListener('pointerup',()=>h.removeEventListener('pointermove',mv),{once:true})});
   h.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){cmpX=Math.min(.98,Math.max(.02,cmpX+(e.key==='ArrowLeft'?-.05:.05)));clipCompare();e.preventDefault()}})}
 $('days').addEventListener('change',e=>{store.set('days2',e.target.value);loadPermits();loadCases()});
-let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadBuildings();loadPermits();loadCases();vecLayers.forEach(g=>g.load())},250)});
+let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadBuildings();loadPermits(true);loadCases(true);vecLayers.forEach(g=>g.load())},250)});
 
 /* ---------- tap a record: copy its number as the link opens ---------- */
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a)return;
@@ -105,6 +105,8 @@ addEventListener('online',netBadge);addEventListener('offline',netBadge);netBadg
 
 /* ---------- sheets ---------- */
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
+// Wide screens show sheets as a side panel on the left (see the CSS), with no dragging.
+const WIDE=matchMedia('(min-width:900px)');
 function closeSheets(){for(const s of document.querySelectorAll('.sheet'))s.classList.remove('open')}
 /* The parcel sheet rests at three heights like a maps place card: peek (title, key facts, actions), half and full. */
 const DETENTS=['peek','half','full'];
@@ -118,7 +120,7 @@ const stepDetent=dir=>{const s=$('info'),i=DETENTS.indexOf(s.dataset.d||'half')+
   s.addEventListener('scroll',()=>{if(s.dataset.d==='half'&&s.scrollTop>40&&!s.classList.contains('drag'))setDetent('full')},{passive:true})}
 /* drag a sheet down by its handle or header to dismiss; it follows the finger, then springs open or away */
 for(const s of document.querySelectorAll('.sheet')){let y0=null,dy=0,raw=0,pts=[];
-  s.addEventListener('pointerdown',e=>{if(!s.classList.contains('open')||(e.pointerType==='mouse'&&e.button)||!e.target.closest('.grab,.sh')||e.target.closest('a,button,input,select,textarea'))return;
+  s.addEventListener('pointerdown',e=>{if(WIDE.matches||!s.classList.contains('open')||(e.pointerType==='mouse'&&e.button)||!e.target.closest('.grab,.sh')||e.target.closest('a,button,input,select,textarea'))return;
     y0=e.clientY;dy=0;raw=0;pts=[[e.timeStamp,e.clientY]];s.setPointerCapture(e.pointerId);s.classList.add('drag')});
   s.addEventListener('pointermove',e=>{if(y0==null)return;const d=e.clientY-y0;raw=d;dy=d>0?d:-Math.sqrt(-d)*2.5;
     s.style.transform='translateY('+dy+'px)';pts.push([e.timeStamp,e.clientY]);if(pts.length>6)pts.shift()});

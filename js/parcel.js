@@ -34,10 +34,19 @@ const ICON={dir:'<svg viewBox="0 0 24 24"><path d="M21.7 11.3 12.7 2.3a1 1 0 0 0
   share:'<svg viewBox="0 0 24 24"><path d="M12 2.6 7.3 7.3l1.4 1.4L11 6.4V15h2V6.4l2.3 2.3 1.4-1.4zM5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10h-3v2h1v8H7v-8h1v-2z"/></svg>',
   more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>'};
 const shortMoney=n=>n==null||!isFinite(n)?'—':n>=1e6?'$'+(n/1e6).toFixed(n>=1e7?0:1)+'M':n>=1e4?'$'+Math.round(n/1e3)+'K':'$'+Math.round(n).toLocaleString('en-US');
+// Gray placeholder bars while a lookup runs, in place of "…" and "Loading…".
+const SK='<span class="skel"></span>',SK_W='<span class="skel w"></span>',SK_LINES='<div class="skels"><span class="skel"></span><span class="skel"></span><span class="skel s"></span></div>';
 const fact=(big,small,id)=>'<div class="fact"><b'+(id?' id="'+id+'" class="wait"':'')+'>'+big+'</b><span>'+small+'</span></div>';
 // Which sections are open is remembered on this device, so the parts you read stay open from parcel to parcel.
 const SEC_KEY='pm-sections',secOpen=(()=>{try{return JSON.parse(localStorage.getItem(SEC_KEY))||{prop:1}}catch(e){return {prop:1}}})();
 const sec=(id,title,body,sum)=>'<details class="sec" id="sec-'+id+'" data-sec="'+id+'"'+(secOpen[id]?' open':'')+'><summary><span class="st">'+title+'</span><span class="ss" id="sum-'+id+'">'+(sum||'')+'</span></summary>'+body+'</details>';
+const src=t=>'<div class="src">'+t+'</div>';
+// Tap a plain value on the parcel sheet (a fact tile, a row without a link, the APN) to copy it.
+document.addEventListener('click',async e=>{const el=e.target.closest('#infoBody .fact,#infoBody dd,#infoBody .cp');
+  if(!el||e.target.closest('a,button,input,select,textarea,summary')||el.querySelector('.skel'))return;
+  const t=(el.dataset.copy||(el.classList.contains('fact')?el.querySelector('b').textContent:el.textContent)).replace(/\s+/g,' ').trim();if(!t||t==='—')return;
+  el.classList.add('copied');setTimeout(()=>el.classList.remove('copied'),600);
+  try{await navigator.clipboard.writeText(t);toast('Copied: '+(t.length>40?t.slice(0,40)+'…':t))}catch(err){toast(t)}});
 const setSum=(id,txt)=>{const el=$('sum-'+id);if(el)el.textContent=txt||''};
 const setFact=(id,txt)=>{const el=$(id);if(el){el.textContent=txt;el.classList.remove('wait')}};
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.sec'))return;
@@ -47,7 +56,7 @@ let sheetObs=null;
 function watchSheet(){if(sheetObs)sheetObs.disconnect();const body=$('infoBody');
   const run=()=>{sheetObs.disconnect();
     body.querySelectorAll('dd').forEach(dd=>{const long=dd.textContent.length>60;dd.classList.toggle('long',long);const dt=dd.previousElementSibling;if(dt&&dt.tagName==='DT')dt.classList.toggle('long',long)});
-    const count=(id,one,many,none)=>{const box=$(id);if(!box||/Loading/.test(box.textContent))return;
+    const count=(id,one,many,none)=>{const box=$(id);if(!box||box.querySelector('.skel'))return;
       const on=box.querySelectorAll(':scope>.permit,:scope>.sale').length,nr=box.querySelectorAll('.near .permit,.near .sale').length;
       setSum(id==='pSales'?'sales':id==='pCases'?'cases':'permits',on+nr?(on?on+' '+(on===1?one:many):none)+(nr?' · '+nr+' nearby':''):box.classList.contains('empty')?none:'')};
     count('pSales','sale','sales','None');count('pCases','case','cases','None here');count('pPermits','permit','permits','None here');
@@ -76,14 +85,14 @@ async function shapeAddressId(a){
 async function showParcel(feature,fly){
   const a=feature.attributes,rings=ringsToLatLngs(feature.geometry);clearSel();selFeature=feature;
   sel=L.polygon(rings,{color:'#ff3d7f',weight:3,fillColor:'#ff3d7f',fillOpacity:.12,interactive:false}).addTo(map);
-  if(fly)map.flyToBounds(sel.getBounds(),{maxZoom:19,paddingBottomRight:[0,window.innerHeight*.6],duration:1.1});
+  if(fly)map.flyToBounds(sel.getBounds(),WIDE.matches?{maxZoom:19,paddingTopLeft:[430,70],paddingBottomRight:[80,20],duration:1.1}:{maxZoom:19,paddingBottomRight:[0,window.innerHeight*.6],duration:1.1});
   const apn=a.APN_DASH||a.APN||'';const c=sel.getBounds().getCenter(),c0=c;
   const acres=a.LAND_SIZE?(a.LAND_SIZE/43560):null;const asrURL='https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(a.APN||apn)+'&mod=pd';
   $('infoBody').innerHTML='<div class="sh"><h2>'+(a.PHYSICAL_ADDRESS?lk(mapsURL(a.PHYSICAL_ADDRESS),val(a.PHYSICAL_ADDRESS)):'No site address')+'</h2><button class="x" data-close="info" aria-label="Close">×</button></div>'+
-   '<div class="sub">APN '+esc(apn)+(a.JURISDICTION?' · '+esc(a.JURISDICTION):'')+'</div>'+
+   '<div class="sub"><span class="cp" data-copy="'+esc(apn)+'">APN '+esc(apn)+'</span>'+(a.JURISDICTION?' · '+esc(a.JURISDICTION):'')+'</div>'+
    // At a glance: the four facts people look for first. Zoning and tax fill in when their lookups return.
    '<div class="facts">'+fact(acres==null?'—':acres>=.1?acres.toFixed(2)+' ac':Math.round(a.LAND_SIZE).toLocaleString('en-US'),acres!=null&&acres>=.1?Math.round(a.LAND_SIZE).toLocaleString('en-US')+' sf lot':'Lot, sq ft',0)+
-     fact('…','Zoning','tZone')+fact(shortMoney(numV(a.FCV_CUR)),'Value '+val(a.TAX_YR_CUR),0)+fact('…','Tax a year','tTax')+'</div>'+
+     fact(SK,'Zoning','tZone')+fact(shortMoney(numV(a.FCV_CUR)),'Value '+val(a.TAX_YR_CUR),0)+fact(SK,'Tax a year','tTax')+'</div>'+
    '<div class="acts"><button class="btn" id="saveBtn" aria-pressed="false"><i>☆</i>Save</button>'+
      '<a class="btn" href="https://maps.apple.com/?daddr='+c.lat.toFixed(6)+','+c.lng.toFixed(6)+'"><i>'+ICON.dir+'</i>Directions</a>'+
      '<button class="btn" id="shareBtn"><i>'+ICON.share+'</i>Share</button>'+
@@ -93,11 +102,11 @@ async function showParcel(feature,fly){
      '<a class="btn" href="'+svURL(c)+'" target="_blank" rel="noopener">Street View</a><button class="btn" id="copyApn">Copy APN</button><button class="btn" id="chkBtn">Checklist</button></div>'+
    sec('prop','Property','<dl><dt>Owner</dt><dd>'+(a.OWNER_NAME?lk(assessorQ(a.OWNER_NAME),val(a.OWNER_NAME)):'—')+'</dd>'+
    '<dt>Zoning (Assessor)</dt><dd>'+val(a.CITY_ZONING)+'</dd>'+
-   '<dt>Zoning (city)</dt><dd id="phxZ">…</dd>'+
-   '<dt>Middle housing</dt><dd id="mhZ">…</dd>'+
-   '<dt>Flood zone (FEMA)</dt><dd id="fldZ">…</dd>'+
-   '<dt>Overlays</dt><dd id="ovZ">…</dd>'+
-   '<dt>Fissures &amp; slope</dt><dd id="hzZ">…</dd>'+
+   '<dt>Zoning (city)</dt><dd id="phxZ">'+SK_W+'</dd>'+
+   '<dt>Middle housing</dt><dd id="mhZ">'+SK_W+'</dd>'+
+   '<dt>Flood zone (FEMA)</dt><dd id="fldZ">'+SK_W+'</dd>'+
+   '<dt>Overlays</dt><dd id="ovZ">'+SK_W+'</dd>'+
+   '<dt>Fissures &amp; slope</dt><dd id="hzZ">'+SK_W+'</dd>'+
    '<dt>Lot size</dt><dd>'+(a.LAND_SIZE?Math.round(a.LAND_SIZE).toLocaleString()+' sf · '+acres.toFixed(2)+' ac':'—')+'</dd>'+
    '<dt>Year built</dt><dd>'+val(a.CONST_YEAR)+'</dd>'+
    '<dt>Living area</dt><dd>'+(a.LIVING_SPACE?esc(a.LIVING_SPACE)+' sf':'—')+'</dd>'+
@@ -105,14 +114,14 @@ async function showParcel(feature,fly){
    '<dt>Subdivision</dt><dd>'+(a.SUBNAME?lk(assessorQ(a.SUBNAME),val(a.SUBNAME)+(a.LOT_NUM?' · Lot '+esc(a.LOT_NUM):'')):'—')+'</dd>'+
 
    '<dt>Last sale</dt><dd>'+lk(asrURL,val(a.SALE_DATE)+(a.SALE_PRICE?' · '+money(a.SALE_PRICE):''))+'</dd>'+
-   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>',esc(String(a.OWNER_NAME||'').trim()))+
-   sec('tax','Values &amp; taxes','<div>'+valuesHTML(a,asrURL)+'</div>',shortMoney(numV(a.FCV_CUR))+' value')+
-   sec('build','What can I build?','<div id="bHere"><div class="empty">Loading…</div></div>')+
-   sec('zone','Zoning standards','<div id="zStd"><div class="empty">Loading…</div></div>')+
+   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>'+src('Maricopa County Assessor parcel records (tax year '+val(a.TAX_YR_CUR)+'); zoning from each city'+"'"+'s map; FEMA flood map; AZGS fissure maps; USGS elevation. Tap a value to copy it.'),esc(String(a.OWNER_NAME||'').trim()))+
+   sec('tax','Values &amp; taxes','<div>'+valuesHTML(a,asrURL)+'</div>'+src('Values and legal class: Maricopa County Assessor (tax years '+val(a.TAX_YR_PREV)+' and '+val(a.TAX_YR_CUR)+'). Tax rates: Maricopa County, '+TAX_RATE_YR+'.'),shortMoney(numV(a.FCV_CUR))+' value')+
+   sec('build','What can I build?','<div id="bHere">'+SK_LINES+'</div>'+src('Homes, footprint and ADU rules worked out from the city'+"'"+'s zoning standards and state ADU law (A.R.S. 9-461.18). A first look, not a zoning review.'),SK)+
+   sec('zone','Zoning standards','<div id="zStd">'+SK_LINES+'</div>'+src('Standards typed in from each city'+"'"+'s zoning code; the code links are the official text. Planned developments set their own.'),SK)+
    sec('notes','My notes','<div id="pNotes"></div>')+
-   sec('sales','Recent sales nearby','<div id="pSales" class="empty">Loading…</div>')+
-   sec('cases','Zoning &amp; planning cases','<div id="pCases" class="empty">Loading…</div>')+
-   sec('permits','Permits','<div id="shapeLink"></div><div id="pPermits" class="empty">Loading…</div>');
+   sec('sales','Recent sales nearby','<div id="pSales" class="empty">'+SK_LINES+'</div>'+src('Sales recorded by the Maricopa County Assessor, within about a quarter mile, last 2 years.'),SK)+
+   sec('cases','Zoning &amp; planning cases','<div id="pCases" class="empty">'+SK_LINES+'</div>'+src('Each city'+"'"+'s public zoning-case map. Cities publish different things and some publish none.'),SK)+
+   sec('permits','Permits','<div id="shapeLink"></div><div id="pPermits" class="empty">'+SK_LINES+'</div>'+src('Each city'+"'"+'s public permit map. Phoenix maps only issued permits from the last 2 years; SHAPE PHX has the rest.'),SK);
   openSheet('info');setDetent('half');watchSheet();
   $('moreBtn').addEventListener('click',e=>{const r=$('moreRow'),o=r.hidden;r.hidden=!o;e.currentTarget.setAttribute('aria-expanded',o)});
   // Phoenix's map feed leaves out many permits (finaled, older, sub-records). Link the address's own SHAPE PHX page, which lists them all.

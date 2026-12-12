@@ -128,7 +128,10 @@ async function gather(sources,b,days,lim){
   return {items,failed:[...new Set(failed)],asked:[...new Set(use.map(s=>s.city))]}}
 
 const permitGroup=L.layerGroup();let permitReq=0;
-async function loadPermits(){
+// quiet: a pan or zoom. Then only say something new (a city whose data failed), not "nothing here" on every move;
+// the legend already shows the count.
+const permitWarned=new Set();
+async function loadPermits(quiet){
   if(!map.hasLayer(permitGroup))return;const id=++permitReq;
   if(map.getZoom()<15){permitGroup.clearLayers();renderLegend();return}
   const b=map.getBounds();
@@ -137,7 +140,9 @@ async function loadPermits(){
   items.forEach(p=>{if(!p.pt)return;
     L.circleMarker(p.pt,{radius:7,color:'#111',weight:1.5,fillColor:catOf(p)[1],fillOpacity:.95}).bindPopup(permitHTML(p),{maxWidth:280}).addTo(permitGroup)});
   renderLegend(items,asked);
-  if(failed.length)toast('Permit data didn'+"'"+'t load for '+failed.join(', '),4000);
+  const newFail=failed.filter(c=>!permitWarned.has(c));failed.forEach(c=>permitWarned.add(c));
+  if(newFail.length||(failed.length&&!quiet))toast('Permit data didn'+"'"+'t load for '+failed.join(', '),4000);
+  else if(quiet)return;
   else if(!asked.length)toast('No city permit data published for this area yet.',3500);
   else if(!items.length)toast('No permits in this view for that time range.')}
 function renderLegend(items,asked){const L2=$('legend');
@@ -148,7 +153,8 @@ function renderLegend(items,asked){const L2=$('legend');
 const caseGroup=L.layerGroup();let caseReq=0;
 const proposedZoning=new ExportLayer(PHX_PLAN,'2',{opacity:.6,minZoom:12,z:4});
 const caseIcon=col=>L.divIcon({className:'',html:'<div class="case" style="background:'+col+'"></div>',iconSize:[13,13],iconAnchor:[7,7]});
-async function loadCases(){
+const caseWarned=new Set();
+async function loadCases(quiet){
   if(!map.hasLayer(caseGroup))return;const id=++caseReq;
   if(map.getZoom()<14){caseGroup.clearLayers();$('legend2').innerHTML='<span>Zoom in to load zoning cases.</span>';return}
   const b=map.getBounds();
@@ -159,5 +165,6 @@ async function loadCases(){
     if(c.pt)L.marker(c.pt,{icon:caseIcon(col)}).bindPopup(caseHTML(c),{maxWidth:280}).addTo(caseGroup)});
   const cities=[...new Set(items.map(c=>c.city))];
   $('legend2').innerHTML=asked.length?'<span>Cases:</span>'+(cities.length?cities.map(t=>'<span><i class="case" style="background:'+CITY_COL[t]+';width:9px;height:9px;border-width:1px"></i>'+esc(t)+'</span>').join(''):'<span>none in this view</span>'):'<span>No zoning case data published for this area yet.</span>';
-  if(failed.length)toast('Zoning case data didn'+"'"+'t load for '+failed.join(', '),4000)}
+  const newFail=failed.filter(c=>!caseWarned.has(c));failed.forEach(c=>caseWarned.add(c));
+  if(newFail.length||(failed.length&&!quiet))toast('Zoning case data didn'+"'"+'t load for '+failed.join(', '),4000)}
 
