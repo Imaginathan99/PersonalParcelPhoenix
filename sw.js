@@ -116,6 +116,9 @@ async function offlineParcels(u) {
     list = list.filter(o => o.bbox[0] - d <= x && o.bbox[2] + d >= x && o.bbox[1] - d <= y && o.bbox[3] + d >= y && (d > 0 || pip(x, y, o.f.geometry.rings)));
   }
   let fs = list.map(o => o.f).filter(f => test(f.attributes));
+  // The map's lot lines: first which parcels are in view, then shapes for the ones it hasn't drawn yet.
+  if (p.get('returnIdsOnly') === 'true') return json({ objectIdFieldName: 'OBJECTID', objectIds: fs.map(f => f.attributes.OBJECTID) });
+  if (p.get('objectIds')) { const want = new Set(p.get('objectIds').split(',').map(Number)); fs = fs.filter(f => want.has(f.attributes.OBJECTID)); }
   const off = +p.get('resultOffset') || 0, n = +p.get('resultRecordCount') || 1000;
   fs = fs.slice(off, off + n);
   if (p.get('returnGeometry') === 'false') fs = fs.map(f => ({ attributes: f.attributes }));

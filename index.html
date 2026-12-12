@@ -26,6 +26,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 #map{position:fixed;inset:0;background:#0d1013}
+.leaflet-fills-pane canvas,.leaflet-lines-pane canvas{pointer-events:none!important}
 button,input,select{font:inherit;color:inherit}
 /* shared glass material */
 #sform,.ib,#side,#results,#tool,#toast,.sheet,#offline,.leaflet-popup-content-wrapper,#swipe .sw-h,#swipe .sw-l,#swipe .sw-r,#swipe .sw-x{
@@ -333,7 +334,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11j</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11k</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -355,15 +356,17 @@ let jsonpN=0;
 function jsonp(url,cbName='callback'){return new Promise((res,rej)=>{const cb='__pm'+(++jsonpN);const s=document.createElement('script');const tm=setTimeout(()=>{done();rej(new Error('timeout'))},15000);
   function done(){clearTimeout(tm);delete window[cb];s.remove()}
   window[cb]=d=>{done();res(d)};s.onerror=()=>{done();rej(new Error('jsonp failed'))};s.src=url+'&'+cbName+'='+cb;document.head.appendChild(s)})}
-async function getJSON(full,cbName){const host=new URL(full).hostname;
+async function getJSON(full,cbName){
   try{const r=await fetch(full);return await r.json()}
-  catch(e){try{return await jsonp(full,cbName)}catch(e2){throw new Error(host+' blocked or unreachable')}}}
+  catch(e){try{return await jsonp(full,cbName)}catch(e2){throw new Error(new URL(full).hostname+' blocked or unreachable ('+(e.message||'fetch failed')+')')}}}
 async function arc(url,params){
-  const qs=new URLSearchParams({...params,f:'json'}).toString();const full=url+'?'+qs;let d;
-  const host=new URL(url).hostname;
-  try{const r=await fetch(full);d=await r.json()}
-  catch(e){try{d=await jsonp(full)}catch(e2){throw new Error(host+' blocked or unreachable ('+(e.message||'fetch failed')+')')}}
+  const d=await getJSON(url+'?'+new URLSearchParams({...params,f:'json'}));
   if(d&&d.error)throw new Error(d.error.message||'Query error');return d}
+// Every page of a query, past the server's per-request limit, up to max features.
+async function arcAll(url,params,max=3000,page=1000){let out=[];
+  for(let off=0;off<max;){const d=await arc(url,{...params,resultOffset:off,resultRecordCount:page}),fs=d.features||[];
+    out=out.concat(fs);off+=fs.length;if(!fs.length||(!d.exceededTransferLimit&&fs.length<page))break}
+  return out}
 const env=b=>JSON.stringify({xmin:b.getWest(),ymin:b.getSouth(),xmax:b.getEast(),ymax:b.getNorth(),spatialReference:{wkid:4326}});
 
 /* ---------- map ---------- */
@@ -433,31 +436,38 @@ const USA_STRUCT='https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/serv
 const featsIn=(url,envJSON,sr,fields)=>arc(url+'/query',{geometry:envJSON,geometryType:'esriGeometryEnvelope',inSR:sr,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:true,outSR:sr,resultRecordCount:2000}).then(d=>d.features||[]);
 
 /* ---------- parcels (vector, bright outlines) ---------- */
+// Thousands of lot lines, footprints and overlay shapes draw much faster on one canvas than as separate SVG shapes.
+// Fills sit under lines, and both sit under the SVG layer that holds what you tap and drag (selection, sketch, setbacks).
+// They take no taps, so a tap always reaches the map or the shapes above.
+const canvasPane=(name,z)=>{const p=map.createPane(name);p.style.zIndex=z;p.style.pointerEvents='none';return L.canvas({pane:name,padding:.5})};
+const fillCanvas=canvasPane('fills',380),lineCanvas=canvasPane('lines',390);
 const parcelGroup=L.layerGroup();let parcelReq=0,parcelVectorOK=true;
+const parcelLines=new Map();  // OBJECTID -> polygon, kept while it stays in view so a pan only fetches the new lots
+const PARCEL_MAX=3000;
 const ringsToLatLngs=g=>(g&&g.rings||[]).map(r=>r.map(p=>[p[1],p[0]]));
+const clearParcelLines=()=>{parcelGroup.clearLayers();parcelLines.clear()};
 async function loadParcels(){
   if(!map.hasLayer(parcelGroup))return;
   const id=++parcelReq;
-  if(map.getZoom()<17){parcelGroup.clearLayers();if(map.getZoom()>=16&&!map.hasLayer(parcelImg))parcelImg.addTo(map);else if(map.getZoom()<16&&map.hasLayer(parcelImg))map.removeLayer(parcelImg);return}
-  if(!parcelVectorOK){parcelGroup.clearLayers();if(!map.hasLayer(parcelImg))parcelImg.addTo(map);return}
+  if(map.getZoom()<17){clearParcelLines();if(map.getZoom()>=16&&!map.hasLayer(parcelImg))parcelImg.addTo(map);else if(map.getZoom()<16&&map.hasLayer(parcelImg))map.removeLayer(parcelImg);return}
+  if(!parcelVectorOK){clearParcelLines();if(!map.hasLayer(parcelImg))parcelImg.addTo(map);return}
   // The old lines (or the zoom-16 picture) stay up until the new lines are ready, so they don't blink off on every move.
-  // The Assessor returns at most 1,000 parcels per request; page through up to 3,000 so a phone screen at zoom 17 fills in.
-  const q={geometry:env(map.getBounds()),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'OBJECTID',returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID',resultRecordCount:1000};
-  try{const d=await arc(PARCELS+'/query',{...q,resultOffset:0});
+  // Ask which parcels are in view (ids only, no limit), then fetch shapes just for the ones not already drawn.
+  try{const d=await arc(PARCELS+'/query',{geometry:env(map.getBounds()),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',returnIdsOnly:true});
     if(id!==parcelReq)return;
-    let feats=d.features||[],more=d.exceededTransferLimit;
-    if(more){const rest=await Promise.all([1000,2000].map(o=>arc(PARCELS+'/query',{...q,resultOffset:o}).catch(()=>({}))));
-      if(id!==parcelReq)return;
-      rest.forEach(r=>{feats=feats.concat(r.features||[])});more=!!(rest[1]&&rest[1].exceededTransferLimit)}
-    parcelGroup.clearLayers();
-    feats.forEach(f=>L.polygon(ringsToLatLngs(f.geometry),{color:'#ffd23f',weight:1.4,fill:false,interactive:false}).addTo(parcelGroup));
+    const all=(d.objectIds||[]).sort((a,b)=>a-b),ids=all.slice(0,PARCEL_MAX),want=new Set(ids);
+    const missing=ids.filter(o=>!parcelLines.has(o)),chunks=[];
+    for(let i=0;i<missing.length;i+=250)chunks.push(missing.slice(i,i+250));
+    const got=await Promise.all(chunks.map(c=>arc(PARCELS+'/query',{objectIds:c.join(','),outFields:'OBJECTID',returnGeometry:true,outSR:4326,geometryPrecision:6}).then(r=>r.features||[])));
+    if(id!==parcelReq)return;
+    for(const [o,poly] of parcelLines)if(!want.has(o)){parcelGroup.removeLayer(poly);parcelLines.delete(o)}
+    got.flat().forEach(f=>{const o=f.attributes&&f.attributes.OBJECTID;if(o==null||parcelLines.has(o))return;
+      const poly=L.polygon(ringsToLatLngs(f.geometry),{color:'#ffd23f',weight:1.4,fill:false,interactive:false,renderer:lineCanvas}).addTo(parcelGroup);parcelLines.set(o,poly)});
     if(map.hasLayer(parcelImg))map.removeLayer(parcelImg);
-    if(more)toast('Showing the first '+feats.length.toLocaleString('en-US')+' parcels. Zoom in for the rest.')}
+    if(all.length>PARCEL_MAX)toast('Showing the first '+PARCEL_MAX.toLocaleString('en-US')+' parcels. Zoom in for the rest.')}
   catch(e){if(id!==parcelReq)return;parcelVectorOK=false;loadParcels()}}
 
 /* ---------- permits & cases: sources by city ---------- */
-const PAL=['#ff5c5c','#4fc3f7','#ffb74d','#81c784','#ce93d8','#f06292','#aed581','#90a4ae'];const typeColor={};
-const colorFor=t=>{t=t||'Other';if(!typeColor[t])typeColor[t]=PAL[Object.keys(typeColor).length%PAL.length];return typeColor[t]};
 const CATS=[['Fire','#ff5c5c',/^FP|FIRE/],['Demolition','#90a4ae',/DEMO/],['Civil / site / right-of-way','#ffb74d',/CIVIL|DRIVEWAY|GRADING|DRAINAGE|PAVING|R\/W|ROW|RIGHT OF WAY|ENCROACH|LANDSCAPE|UTILIT/],['Electrical / solar','#fff176',/ELEC|SOLAR|PV/],['Mechanical / plumbing','#4fc3f7',/MECH|PLUMB|HVAC|GAS|WATER HEATER/],['Pools','#4dd0e1',/POOL|SPA/],['Signs','#ce93d8',/SIGN/],['Residential building','#81c784',/RES|SINGLE|SFR|DWELLING|ADU|ADDITION|PATIO|GARAGE/],['Commercial building','#f06292',/COMM|TENANT|BLDG|BUILDING|SHELL|INTERIOR/]];
 const catOf=p=>{const t=((p.type||'')+' '+(p.cat||'')+' '+(p.scope||'')).toUpperCase();for(const c of CATS)if(c[2].test(t))return c;return ['Other','#bdbdbd']};
 const fmtDate=ms=>ms?new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',...(ms%86400000===0?{timeZone:'UTC'}:{})}):'—';
@@ -964,7 +974,7 @@ function vecOverlay(srcs,minZoom){const g=L.layerGroup();let req=0;
     const rs=await Promise.allSettled(srcs.filter(near2).map(s=>arc(s.url+'/query',{where:s.where||'1=1',geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',
       outFields:s.fields||'OBJECTID',returnGeometry:true,outSR:4326,geometryPrecision:6,maxAllowableOffset:tol,resultRecordCount:2000}).then(d=>[s,d.features||[]])));
     if(id!==req)return;g.clearLayers();
-    rs.forEach(r=>{if(r.status!=='fulfilled')return;const [s,fs]=r.value;fs.forEach(f=>{const st={...s.style(f.attributes||{}),interactive:false},gm=f.geometry||{};
+    rs.forEach(r=>{if(r.status!=='fulfilled')return;const [s,fs]=r.value;fs.forEach(f=>{const st={...s.style(f.attributes||{}),interactive:false,renderer:fillCanvas},gm=f.geometry||{};
       if(gm.rings)L.polygon(ringsToLatLngs(gm),st).addTo(g);else if(gm.paths)L.polyline(gm.paths.map(p=>p.map(q=>[q[1],q[0]])),st).addTo(g)})})};
   return g}
 const HIST_ST=()=>({color:'#ffcc80',weight:2,fillColor:'#ffcc80',fillOpacity:.18});
@@ -986,14 +996,13 @@ async function loadBuildings(){if(!map.hasLayer(bldGroup))return;const id=++bldR
   if(map.getZoom()<17){bldGroup.clearLayers();return}
   try{const fs=await featsIn(USA_STRUCT,env(map.getBounds()),4326,'BUILD_ID');
     if(id!==bldReq)return;bldGroup.clearLayers();
-    fs.forEach(f=>L.polygon(ringsToLatLngs(f.geometry),{color:'#4fc3f7',weight:1.5,fillColor:'#4fc3f7',fillOpacity:.15,interactive:false}).addTo(bldGroup))}
+    fs.forEach(f=>L.polygon(ringsToLatLngs(f.geometry),{color:'#4fc3f7',weight:1.5,fillColor:'#4fc3f7',fillOpacity:.15,interactive:false,renderer:fillCanvas}).addTo(bldGroup))}
   catch(e){toast('Building footprints didn'+"'"+'t load',3000)}}
 
 /* ---------- layer toggles ---------- */
 // Restore the saved time range before the first permit/case load below.
 $('days').value=store.get('days2','365');
 const toggles={lSaved:savedGroup,lRef:refLayer,lPar:parcelGroup,lSet:sbGroup,lFld:floodLayer,lUtil:utilGroup,lEase:easeLayer,lTopo:contourLayer,lBld:bldGroup,lLab:labelLayer,lZon:zoningLayer,lMH:mhGroup,lPer:permitGroup,lCase:caseGroup,lPlan:planLayer,lHist:histLayer,lAir:airLayer,lOZ:ozLayer,lFis:fisLayer,lSlope:slopeLayer};
-for(const g of vecLayers)map.on('moveend',()=>g.load());
 for(const [id,layer] of Object.entries(toggles)){
   const el=$(id);el.checked=store.get(id,el.checked);
   const apply=()=>{if(el.checked){layer.addTo(map)}else{map.removeLayer(layer);if(id==='lPar'&&map.hasLayer(parcelImg))map.removeLayer(parcelImg)}store.set(id,el.checked);if(id==='lPar')loadParcels();if(vecLayers.includes(layer)&&el.checked)layer.load();if(id==='lBld')loadBuildings();if(id==='lMH')loadMH();if(id==='lPer')loadPermits();if(id==='lCase'){loadCases();if(el.checked)proposedZoning.addTo(map);else map.removeLayer(proposedZoning)}};
@@ -1024,7 +1033,7 @@ swipe.querySelector('.sw-x').addEventListener('click',()=>stopCompare());
     h.addEventListener('pointerup',()=>h.removeEventListener('pointermove',mv),{once:true})});
   h.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){cmpX=Math.min(.98,Math.max(.02,cmpX+(e.key==='ArrowLeft'?-.05:.05)));clipCompare();e.preventDefault()}})}
 $('days').addEventListener('change',e=>{store.set('days2',e.target.value);loadPermits();loadCases()});
-let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadBuildings();loadPermits();loadCases()},250)});
+let mvT;map.on('moveend',()=>{clearTimeout(mvT);mvT=setTimeout(()=>{loadParcels();loadBuildings();loadPermits();loadCases();vecLayers.forEach(g=>g.load())},250)});
 
 /* ---------- tap a record: copy its number as the link opens ---------- */
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a)return;
@@ -1066,7 +1075,7 @@ async function saveArea(){
     // Parcels with full details, so tapping and search work without signal
     st.textContent='Saving parcels…';
     const q={geometry:env(b.pad(.1)),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID',resultRecordCount:1000};
-    let fs=[];for(let off=0;off<5000;off+=1000){const d=await arc(PARCELS+'/query',{...q,resultOffset:off});fs=fs.concat(d.features||[]);if(!d.exceededTransferLimit)break}
+    const fs=await arcAll(PARCELS+'/query',q,5000);
     await offDB.putMany('parcels',fs.map(f=>{const xs=[],ys=[];(f.geometry.rings||[]).forEach(r=>r.forEach(p=>{xs.push(p[0]);ys.push(p[1])}));
       return {k:f.attributes.APN||f.attributes.OBJECTID,bbox:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],f}}));
     // Map tiles, six at a time, through the service worker (which keeps them)
@@ -1592,8 +1601,7 @@ const loadImg=url=>new Promise((res,rej)=>{const i=new Image();i.crossOrigin='an
 // Parcels in an envelope, paging past the Assessor's 1,000-feature limit (up to 3,000).
 async function parcelsIn(envJSON,sr,fields){
   const q={geometry:envJSON,geometryType:'esriGeometryEnvelope',inSR:sr,spatialRel:'esriSpatialRelIntersects',outFields:fields||'APN',returnGeometry:true,outSR:sr,orderByFields:'OBJECTID',resultRecordCount:1000};
-  let out=[];for(let off=0;off<3000;off+=1000){const d=await arc(PARCELS+'/query',{...q,resultOffset:off});out=out.concat(d.features||[]);if(!d.exceededTransferLimit)break}
-  return out}
+  return arcAll(PARCELS+'/query',q)}
 
 // The area to draw, in map pixels at the current zoom: the selection with room around it, or the current view, widened to the given width/height ratio.
 function expFrame(c,aspect){
@@ -2081,10 +2089,11 @@ async function mailList(){
   const apns=[...byApn.keys()],got=new Map();
   for(let i=0;i<apns.length;i+=100){const d=await arc(PARCELS+'/query',{where:"APN IN ('"+apns.slice(i,i+100).map(x=>String(x).replace(/'/g,'')).join("','")+"')",outFields:MAIL_F,returnGeometry:false});(d.features||[]).forEach(f=>got.set(f.attributes.APN,f.attributes))}
   if(R>0){if(picked.length>40)throw new Error('Pick 40 parcels or fewer for a radius search');
-    for(const p of picked){const g=p.f.geometry;if(!g||!g.rings)continue;let off=0;
-      for(;;){const d=await arc(PARCELS+'/query',{geometry:JSON.stringify({rings:g.rings,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',inSR:4326,spatialRel:'esriSpatialRelIntersects',
-          distance:R,units:'esriSRUnit_Foot',outFields:MAIL_F,returnGeometry:false,resultOffset:off,resultRecordCount:1000,orderByFields:'APN'});
-        (d.features||[]).forEach(f=>got.set(f.attributes.APN,f.attributes));if(!d.exceededTransferLimit||!(d.features||[]).length)break;off+=d.features.length;if(off>20000)throw new Error('Too many parcels in that radius')}}}
+    for(const p of picked){const g=p.f.geometry;if(!g||!g.rings)continue;
+      const fs=await arcAll(PARCELS+'/query',{geometry:JSON.stringify({rings:g.rings,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',inSR:4326,spatialRel:'esriSpatialRelIntersects',
+          distance:R,units:'esriSRUnit_Foot',outFields:MAIL_F,returnGeometry:false,orderByFields:'APN'},20001);
+      if(fs.length>20000)throw new Error('Too many parcels in that radius');
+      fs.forEach(f=>got.set(f.attributes.APN,f.attributes))}}
   const T=v=>String(v??'').replace(/\s+/g,' ').trim(),rows=[];
   for(const a of got.values()){if(!T(a.OWNER_NAME)&&!T(a.MAIL_ADDR1))continue;
     rows.push({owner:T(a.OWNER_NAME),co:T(a.INCAREOF),m1:T(a.MAIL_ADDR1),m2:T(a.MAIL_ADDR2),city:T(a.MAIL_CITY),st:T(a.MAIL_STATE),zip:T(a.MAIL_ZIP),cn:T(a.MAIL_CNTRY),site:T(a.PHYSICAL_ADDRESS),apn:T(a.APN_DASH||a.APN),n:1,sel:byApn.has(a.APN)})}
@@ -2151,11 +2160,9 @@ function fWhere(){const w=[];const use=$('fUse').value,mn=numV($('fMin').value),
 async function findLots(){if(fBusy)return;
   const out=$('fOut');if(map.getZoom()<14){out.innerHTML='<b>Zoom in closer</b> (a few square miles at most), then search again.';return}
   fBusy=true;fLayer.clearLayers();$('fList').innerHTML='';fRes=null;out.textContent='Searching the parcels on screen…';
-  try{const b=map.getBounds(),where=fWhere(),feats=[];
-    for(let off=0;off<F_MAX;off+=F_PAGE){
-      const d=await arc(PARCELS+'/query',{where,geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:F_FIELDS,
-        returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID',resultOffset:off,resultRecordCount:F_PAGE});
-      feats.push(...(d.features||[]));if(!(d.features||[]).length||(!d.exceededTransferLimit&&d.features.length<F_PAGE))break}
+  try{const b=map.getBounds(),where=fWhere();
+    const feats=await arcAll(PARCELS+'/query',{where,geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:F_FIELDS,
+        returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID'},F_MAX,F_PAGE);
     const capped=feats.length>=F_MAX;
     const own=$('fOwn').value,mail=$('fMail').value,zq=$('fZone').value.split(/[,;]/).map(zNorm).filter(Boolean);
     let list=feats.filter(f=>{const a=f.attributes;
@@ -2378,6 +2385,8 @@ function entShares(rings,P,polys,keyOf){const xy=rings.map(r=>r.map(p=>P.fwd(p))
     const f=polys.find(p=>pip(ll,p.rings)),k=f?keyOf(f.at):'';const t=tally.get(k)||{k,n:0,sx:0,sy:0,at:f?f.at:null};t.n++;t.sx+=x;t.sy+=y;tally.set(k,t)}
   return [...tally.values()].map(t=>({...t,pct:t.n/Math.max(1,n),cx:t.sx/t.n,cy:t.sy/t.n})).sort((a,b)=>b.n-a.n)}
 const dirWord=(x,y,s)=>Math.hypot(x,y)<s?'':(Math.abs(x)>Math.abs(y)?(x>0?'east':'west'):(y>0?'north':'south'));
+// "R-3 about 70% (north) · C-2 about 30% (south)": each category's share of the lot, and which side it sits on.
+const shareTxt=(list,scale)=>list.filter(s=>s.pct>=.02).map(s=>{const d=dirWord(s.cx,s.cy,scale);return (s.k||'not mapped')+(list.length>1?' about '+Math.round(s.pct*100)+'%'+(d?' ('+d+')':''):'')}).join(' · ')||'—';
 // Narrowest width of the lot and its length along that direction (meters).
 function entDims(lotXY){const pts=lotXY.flat();let best=null;
   for(const r of lotXY)for(let i=0;i<r.length-1;i++){const dx=r[i+1][0]-r[i][0],dy=r[i+1][1]-r[i][1],L0=Math.hypot(dx,dy);if(L0<2)continue;const ux=dx/L0,uy=dy/L0;
@@ -2409,7 +2418,6 @@ function entAnalyze(F){const {a,rings,c,R,failed}=F,P=planar(c.lat,c.lng),acres=
   const dims=entDims(lotXY),scale=dims?dims.w/4:10;
   const zs=entShares(rings,P,zones,at=>String(at.LABEL1||at.ZONING||'').replace(/\*+$/,'').trim());
   const gps=entShares(rings,P,R.gp.map(f=>({at:unq(f.attributes),rings:ringsToLatLngs(f.geometry)})),at=>String(at.DESCRIPTIO||'').trim());
-  const shareTxt=list=>list.filter(s=>s.pct>=.02).map(s=>(s.k||'not mapped')+(list.length>1?' about '+Math.round(s.pct*100)+'%'+(dirWord(s.cx,s.cy,scale)?' ('+dirWord(s.cx,s.cy,scale)+')':''):'')).join(' · ')||'—';
   const zCases=[...new Set(zs.map(s=>String(s.at&&s.at.REDEFINE1||'').trim()).filter(Boolean))],gpCases=[...new Set(gps.map(s=>s.at&&s.at.DETAILS).filter(v=>v&&String(v).trim()))];
   const ov=R.ov.map(f=>unq(f.attributes)).map(o=>({name:String(o.NAME||'').trim(),reg:/^(y|yes|true|1)/i.test(String(o.REGULATORY||'')),yr:o.YEAR_ADOPTED})).filter(o=>o.name);
   const tod=ov.find(o=>/\bTOD\b|transit/i.test(o.name)),rsio=ov.find(o=>/rio salado/i.test(o.name));
@@ -2694,8 +2702,9 @@ function entHTML(){const s=entState;if(!s)return '';if(s.err)return '<div class=
     '<h3>Sources</h3><div class="sub">'+['packet','pud','h27','h26','vpc','mail','wu','pudzo','apps'].map(k=>L(ENT_SRC[k])).join('<br>')+'</div>'+
     '<p class="sub">Live data from Phoenix'+"'"+'s zoning, General Plan, overlay, village and historic layers, SHAPE PHX applications and the Maricopa County Assessor. Process steps are condensed from the city documents above as posted in December 2026; they control, and staff set the actual dates. Not legal advice.</p>'}
 function entSite(an){const a=an.a,t=[];
-  t.push(['Zoning',an.zs.length?(an.zs.length>1?'Split: ':'')+an.zs.filter(s=>s.pct>=.02).map(s=>(s.k||'not mapped')+(an.zs.length>1?' about '+Math.round(s.pct*100)+'%'+(dirWord(s.cx,s.cy,an.dims?an.dims.w/4:10)?' ('+dirWord(s.cx,s.cy,an.dims?an.dims.w/4:10)+')':''):'')).join(' · '):'—']);
-  t.push(['General Plan',an.gps.filter(s=>s.pct>=.02).map(s=>(s.k||'not mapped')+(an.gps.length>1?' about '+Math.round(s.pct*100)+'%'+(dirWord(s.cx,s.cy,an.dims?an.dims.w/4:10)?' ('+dirWord(s.cx,s.cy,an.dims?an.dims.w/4:10)+')':''):'')).join(' · ')||'—']);
+  const scale=an.dims?an.dims.w/4:10;
+  t.push(['Zoning',(an.zs.length>1?'Split: ':'')+shareTxt(an.zs,scale)]);
+  t.push(['General Plan',shareTxt(an.gps,scale)]);
   t.push(['Village',an.village?an.village+(an.rule?' · meets the '+NTH[an.rule[1]]+' '+DOW[an.rule[0]]+', '+an.rule[2]:''):'—']);
   t.push(['Overlays',an.ov.length?an.ov.map(o=>o.name+(o.yr?' ('+o.yr+')':'')+(o.reg?' · regulatory':' · policy')).join('; '):'None mapped']);
   t.push(['Lot',(an.acres?an.acres.toFixed(2)+' ac':'')+(an.dims?' · about '+Math.round(an.dims.w*FT/5)*5+' by '+Math.round(an.dims.l*FT/5)*5+' ft':'')+(a.CONST_YEAR?' · built '+a.CONST_YEAR:'')]);
