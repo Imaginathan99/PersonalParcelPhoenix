@@ -153,6 +153,12 @@ dd a.lk{display:inline;padding:0}
 .opt select{-webkit-appearance:none;appearance:none;background:var(--fill);border:0;border-radius:14px;padding:8px 30px 8px 12px;font-size:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aab' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5-5 5 5M7 14l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:14px}
 .opt select option{background:#1c1f24;color:var(--ink)}
+.opt input[type=number],.opt input[type=text]{-webkit-appearance:none;appearance:none;background:var(--fill);border:0;border-radius:14px;padding:8px 12px;font-size:16px;color:var(--ink);width:96px;min-width:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.opt input[type=text]{width:130px}
+.opt input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+ul.ck{list-style:none;margin:4px 0 6px;padding:0}ul.ck li{padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+ul.ck label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}ul.ck input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--green)}
+ul.ck b{color:#ff8a65;font-weight:600}
 #legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:10px}
 #legend2{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:8px}#legend2 i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:0}
 .case{width:13px;height:13px;border:2px solid #111;transform:rotate(45deg);border-radius:2px}
@@ -185,6 +191,7 @@ dd a.lk{display:inline;padding:0}
 <div id="results"></div>
 
 <div id="side">
+  <button class="ib" id="findBtn" aria-label="Find lots" title="Find lots"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg></button>
   <button class="ib" id="savedBtn" aria-label="Saved parcels" title="Saved parcels"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg></button>
   <button class="ib" id="expBtn" aria-label="Export image, PDF or CAD" title="Export"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></button>
   <button class="ib" id="multiBtn" aria-label="Select several parcels" title="Select several parcels"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="1.5"/><rect x="10" y="10" width="11" height="11" rx="1.5"/></svg></button>
@@ -223,6 +230,30 @@ dd a.lk{display:inline;padding:0}
   <div class="row"><button class="btn" id="mailCSV">CSV</button><button class="btn" id="mailLbl">Labels (PDF, Avery 5160)</button></div>
   <div id="mailOut" class="sub" aria-live="polite"></div>
   <p class="sub" style="margin-top:12px">Owner names and mailing addresses come from the Maricopa County Assessor. Under A.R.S. 39-121.03, getting names and addresses from public records for solicitation is a commercial purpose that requires a statement to the records custodian. Check that before using a list for marketing.</p>
+</section>
+
+<section class="sheet" id="find" aria-label="Find lots">
+  <div class="grab"></div>
+  <div class="sh"><h2>Find lots</h2><button class="x" data-close="find" aria-label="Close">×</button></div>
+  <div class="sub">Searches the parcels on screen. Zoom in to a neighborhood or a few square miles first.</div>
+  <div class="opt"><label for="fUse">Use<small>Vacant is the Assessor's use code 00xx</small></label><select id="fUse"><option value="">Any</option><option value="vacant">Vacant land</option><option value="notvacant">Not vacant</option></select></div>
+  <div class="opt"><label>Lot size<small>Square feet (1 acre = 43,560)</small></label><input id="fMin" type="number" inputmode="numeric" min="0" placeholder="Min" aria-label="Minimum lot size in square feet"><input id="fMax" type="number" inputmode="numeric" min="0" placeholder="Max" aria-label="Maximum lot size in square feet"></div>
+  <div class="opt"><label for="fZone">Zoning<small>Start of the city's district name; several with commas (R1, RS-6, SF-8)</small></label><input id="fZone" type="text" autocapitalize="characters" autocomplete="off" placeholder="Any"></div>
+  <div class="opt"><label for="fOwn">Owner<small>Judged from the owner's name</small></label><select id="fOwn"><option value="">Any</option><option value="person">Person</option><option value="trust">Trust</option><option value="co">Company or organization</option><option value="gov">Government</option></select></div>
+  <div class="opt"><label for="fMail">Mailing address<small>Different = tax bills go somewhere other than the lot</small></label><select id="fMail"><option value="">Any</option><option value="out">Out of state</option><option value="away">Different from the lot</option></select></div>
+  <div class="opt"><label for="fYrs">Owned at least<small>Since the last recorded deed</small></label><select id="fYrs"><option value="0">Any</option><option value="5">5 years</option><option value="10">10 years</option><option value="20">20 years</option><option value="30">30 years</option></select></div>
+  <div class="row"><button class="btn" id="fGo" style="border-color:var(--acc)">Search this view</button><button class="btn" id="fSel">Select all</button><button class="btn" id="fCSV">CSV</button><button class="btn" id="fClear">Clear</button></div>
+  <div id="fOut" class="sub" aria-live="polite"></div>
+  <div id="fList"></div>
+  <p class="sub" style="margin-top:12px">Parcels, use codes, owners, mailing addresses and deed dates come from the Maricopa County Assessor; zoning from each city's zoning map (the Assessor's field where a city has none). Owner type is a guess from the name. <b>Select all</b> sends up to 400 lots to multi-select, where <b>Owners</b> builds a mailing list.</p>
+</section>
+
+<section class="sheet" id="chk" aria-label="Submittal checklist">
+  <div class="grab"></div>
+  <div class="sh"><h2>Submittal checklist</h2><button class="x" data-close="chk" aria-label="Close">×</button></div>
+  <div class="row"><button class="btn" id="chkPDF">Save PDF</button></div>
+  <div id="chkOut" class="sub" aria-live="polite"></div>
+  <div id="chkBody"></div>
 </section>
 
 <section class="sheet" id="saved" aria-label="Saved parcels">
@@ -270,7 +301,7 @@ dd a.lk{display:inline;padding:0}
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11f</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11g</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -1087,7 +1118,7 @@ async function showParcel(feature,fly){
    '<button class="btn" id="saveBtn" aria-pressed="false">☆ Save</button><button class="btn" id="copyApn">Copy APN</button>'+
    '<a class="btn" href="https://maps.apple.com/?daddr='+c.lat.toFixed(6)+','+c.lng.toFixed(6)+'">Directions</a></div>'+
    '<div class="row"><button class="btn" id="shareBtn">Share</button><a class="btn" href="'+svURL(c)+'" target="_blank" rel="noopener">Street View</a>'+
-   '<a class="btn" href="'+treasURL(a)+'" target="_blank" rel="noopener">Tax bill</a></div>'+
+   '<a class="btn" href="'+treasURL(a)+'" target="_blank" rel="noopener">Tax bill</a><button class="btn" id="chkBtn">Checklist</button></div>'+
    '<dl><dt>Owner</dt><dd>'+(a.OWNER_NAME?lk(assessorQ(a.OWNER_NAME),val(a.OWNER_NAME)):'—')+'</dd>'+
    '<dt>Zoning (Assessor)</dt><dd>'+val(a.CITY_ZONING)+'</dd>'+
    '<dt>Zoning (city)</dt><dd id="phxZ">…</dd>'+
@@ -1114,7 +1145,7 @@ async function showParcel(feature,fly){
     el.innerHTML='<div class="row"><a class="btn" style="border-color:var(--acc)" href="https://shapephx.phoenix.gov/s/address/'+esc(id)+'" target="_blank" rel="noopener">All permits &amp; complaints in SHAPE PHX ›</a></div>'});
   initSaved(feature);
   $('copyApn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(apn);toast('APN copied')}catch(e){toast(apn)}});
-  $('shareBtn').addEventListener('click',()=>shareParcel(a));
+  $('shareBtn').addEventListener('click',()=>shareParcel(a));$('chkBtn').addEventListener('click',openCheck);
   // City zoning, overlays and middle housing at parcel center, then the standards, setbacks and "what can I build"
   const mhP=withTimeout(mhAreas(),15000).then(areas=>areas.find(m=>pip([c.lat,c.lng],m.rings))||null).catch(()=>null);
   const ovP=overlaysAt(c).catch(()=>({list:[],failed:1}));
@@ -1132,10 +1163,10 @@ async function showParcel(feature,fly){
     const s={z,plan,a,ov:ov.list,mh:!!(mh&&std.sf)};parcelRecs.build=s;const bh=$('bHere');if(bh)bh.innerHTML=buildHTML(s)});
   // Earth fissures and slope
   Promise.allSettled([withTimeout(fissuresNear(c),15000),withTimeout(lotSlope(rings),15000)]).then(([fz,sl])=>{const el=$('hzZ');if(!el||selFeature!==feature)return;const out=[];
-    if(fz.status==='fulfilled'){const {best,study}=fz.value,ft=best?best.d*FT:null;
+    if(fz.status==='fulfilled'){const {best,study}=fz.value,ft=best?best.d*FT:null;parcelRecs.fis={ft,study:!!study};
       out.push(best?(ft<500?'<b style="color:#ff8a65">':'')+'Earth fissure '+(ft<50?'on or next to this lot':'about '+Math.round(ft/10)*10+' ft away')+' ('+(FIS_TYPE[best.sym]||['mapped'])[0].toLowerCase()+')'+(ft<500?'</b>':''):'No mapped earth fissure within ½ mile');
       if(study)out.push('In the AZGS '+esc(study.attributes.Name)+' fissure study area')}
-    else out.push('<span class="m">Fissure map unavailable</span>');
+    else{parcelRecs.fis={ft:null};out.push('<span class="m">Fissure map unavailable</span>')}
     if(sl.status==='fulfilled'&&sl.value){const v=sl.value;out.push((v.pct<.3?'Nearly flat (about '+v.pct.toFixed(1)+'% overall grade)':'Overall grade about '+v.pct.toFixed(1)+'%, falling to the '+v.dir)+' · ground elevation '+Math.round(v.lo).toLocaleString('en-US')+'–'+Math.round(v.hi).toLocaleString('en-US')+' ft')}
     else out.push('<span class="m">Slope unavailable</span>');
     parcelRecs.haz=out.map(h=>h.replace(/<[^>]+>/g,''));
@@ -1157,10 +1188,10 @@ async function showParcel(feature,fly){
   arc(FEMA+'/28/query',{...fg,inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'FLD_ZONE,ZONE_SUBTY,SFHA_TF,STATIC_BFE',returnGeometry:false})
    .then(d=>{const el=$('fldZ');if(!el)return;const fs=d.features||[],seen=new Set(),rows=[];
      fs.forEach(f=>{const t=floodTxt(f.attributes);if(!seen.has(t)){seen.add(t);rows.push([f.attributes.SFHA_TF==='T',t])}});
-     rows.sort((x,y)=>y[0]-x[0]);
+     rows.sort((x,y)=>y[0]-x[0]);if(selFeature===feature)parcelRecs.flood=rows;
      el.innerHTML=lk('https://msc.fema.gov/portal/search?AddressQuery='+encodeURIComponent(a.PHYSICAL_ADDRESS?addr1(a):c.lat.toFixed(6)+','+c.lng.toFixed(6)),
        rows.length?rows.map(([sf,t])=>sf?'<b style="color:#ff8a65">'+esc(t)+'</b>':esc(t)).join('<br>')+(rows.length>1?'<br><span class="m">The parcel crosses more than one zone</span>':''):'<span class="m">Not on a FEMA flood map here</span>')})
-   .catch(()=>{const el=$('fldZ');if(el)el.textContent='Unavailable'});
+   .catch(()=>{if(selFeature===feature)parcelRecs.flood=[];const el=$('fldZ');if(el)el.textContent='Unavailable'});
   // Everything on record for this parcel (no date limit), from whichever cities cover it
   const sb=sel.getBounds(),pb=L.latLngBounds([sb.getSouth()-0.0005,sb.getWest()-0.0006],[sb.getNorth()+0.0005,sb.getEast()+0.0006]),juris=String(a.JURISDICTION||'').toUpperCase();
   const covered=list=>list.some(c=>juris.includes(c.toUpperCase()));
@@ -2035,6 +2066,185 @@ async function mailGo(kind){if(mailBusy)return;mailBusy=true;const out=$('mailOu
 $('mailCSV').addEventListener('click',()=>mailGo('csv'));
 $('mailLbl').addEventListener('click',()=>mailGo('labels'));
 ['mailR','mailDed'].forEach(id=>$(id).addEventListener('change',()=>{$('mailOut').textContent=''}));
+
+/* ---------- lot finder: filter the parcels on screen by use, size, zoning, owner, mailing address and time since the last deed ---------- */
+// Vacant = Assessor use code 00xx (the first two digits are the property type, per the Assessor's glossary; 99.7% of 00xx parcels are legal class 2.R and none has living space).
+const F_FIELDS='APN,APN_DASH,OWNER_NAME,MAIL_ADDR1,MAIL_CITY,MAIL_STATE,MAIL_ZIP,MAIL_CNTRY,PHYSICAL_ADDRESS,PHYSICAL_STREET_NUM,PHYSICAL_STREET_NAME,PHYSICAL_ZIP,LAND_SIZE,PUC,DEED_DATE,CITY_ZONING,JURISDICTION,LATITUDE,LONGITUDE,FLOOR';
+const F_MAX=3000,F_PAGE=1000;
+const OWN_GOV=/\b(CITY OF|TOWN OF|STATE OF|COUNTY|UNITED STATES|USA|U S A|SCHOOL DIST(RICT)?|FLOOD CONTROL|SALT RIVER (PROJECT|VALLEY)|HOUSING AUTHORITY|BOARD OF REGENTS|STATE LAND|DEPT|DEPARTMENT|INDIAN COMMUNITY|BUREAU)\b/;
+const OWN_CO=/\b(LLC|L L C|INC|CORP|CORPORATION|COMPANY|CO|LP|LLP|LTD|LLLP|PARTNERSHIP|PARTNERS|HOLDINGS?|PROPERTIES|INVESTMENTS?|VENTURES|GROUP|ENTERPRISES|ASSOCIATION|ASSN|HOA|BANK|FUND|REIT|CHURCH|BISHOP|LDS|DIOCESE|PARISH|TEMPLE|CONGREGATION|MINISTRIES|FOUNDATION|SCHOOL|ACADEMY|UNIVERSITY|COLLEGE|HOSPITAL|CLUB|HUMANITY|MISSION|IGLESIA|CENTRO|CRISTIAN[OA]|HOSPITALITY|DBA|MOTEL|HOTEL|BK|NATL|AUTHORITY|DISTRICT|SERVICES?|SOCIETY|COUNCIL|CENTER|INSTITUTE|PROJECT|PARTNERSHIP|ESTATES|LAND|FARMS?|RANCH|ACQUISITIONS?|MANAGEMENT|RESIDENTIAL|COMMERCIAL|PLAZA|APARTMENTS|DEVELOPMENT|HOMES|BUILDERS|REALTY|CAPITAL|EQUITIES)\b/;
+const OWN_TR=/\b(TRUST|TR|TRS|TRUSTEE|TRUSTEES|REVOCABLE|LIVING TR)\b/;
+const ownType=n=>{n=String(n||'').toUpperCase().replace(/[.,]/g,' ');return OWN_GOV.test(n)?'gov':OWN_TR.test(n)?'trust':OWN_CO.test(n)?'co':n.trim()?'person':''};
+const OWN_LBL={gov:'Government',trust:'Trust',co:'Company or organization',person:'Person'};
+const outOfState=a=>{const st=String(a.MAIL_STATE||'').trim().toUpperCase(),cn=String(a.MAIL_CNTRY||'').trim().toUpperCase();return st?st!=='AZ':!!cn&&!/^(US|USA|UNITED STATES)$/.test(cn)};
+// The owner's mail goes somewhere other than the lot: different street number or street name, or no site address at all.
+const absentee=a=>{const m=String(a.MAIL_ADDR1||'').toUpperCase().replace(/\s+/g,' ').trim(),num=String(a.PHYSICAL_STREET_NUM||'').trim(),nm=String(a.PHYSICAL_STREET_NAME||'').toUpperCase().trim();
+  if(!num||!nm)return true;return !(m.startsWith(num+' ')&&m.includes(nm))||(a.PHYSICAL_ZIP&&a.MAIL_ZIP&&String(a.MAIL_ZIP).slice(0,5)!==String(a.PHYSICAL_ZIP).slice(0,5))};
+const zNorm=s=>String(s||'').toUpperCase().replace(/\s+/g,'');
+const fLayer=L.layerGroup().addTo(map);let fRes=null,fBusy=false;
+function centerOf(f){const a=f.attributes;if(+a.LATITUDE&&+a.LONGITUDE)return [+a.LATITUDE,+a.LONGITUDE];
+  const r=ringsToLatLngs(f.geometry)[0]||[];if(!r.length)return null;let y=0,x=0;r.forEach(p=>{y+=p[0];x+=p[1]});return [y/r.length,x/r.length]}
+// City zoning polygons covering the view, from each city's own zoning map (Phoenix layer 9 and the five cities in CITY_ZONE).
+async function zonesInView(b){
+  const srcs=[{city:'Phoenix',url:PHX_PLAN+'/9',field:'ZONING'},...Object.values(CITY_ZONE).map(C=>({city:C.city,url:C.url,field:C.field}))];
+  const rs=await Promise.allSettled(srcs.map(s=>withTimeout(arc(s.url+'/query',{geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',
+      outFields:'*',returnGeometry:true,outSR:4326,geometryPrecision:6,maxAllowableOffset:0.000005}),20000)
+    .then(d=>(d.features||[]).map(f=>{const at={};for(const k in f.attributes)at[k.split('.').pop()]=f.attributes[k];
+      return {city:s.city,raw:String(at[s.field]||at.LABEL1||'').trim(),rings:ringsToLatLngs(f.geometry)}}))));
+  const out=[];let failed=[];rs.forEach((r,i)=>{if(r.status==='fulfilled')out.push(...r.value);else failed.push(srcs[i].city)});return {zones:out,failed}}
+function fWhere(){const w=[];const use=$('fUse').value,mn=numV($('fMin').value),mx=numV($('fMax').value),yrs=+$('fYrs').value;
+  if(use==='vacant')w.push("PUC LIKE '00%'");else if(use==='notvacant')w.push("PUC NOT LIKE '00%'");
+  if(mn)w.push('LAND_SIZE>='+mn);if(mx)w.push('LAND_SIZE<='+mx);
+  if(yrs){const d=new Date();d.setFullYear(d.getFullYear()-yrs);w.push("DEED_DATE<=DATE '"+localISO(d)+"'")}
+  return w.length?w.join(' AND '):'1=1'}
+async function findLots(){if(fBusy)return;
+  const out=$('fOut');if(map.getZoom()<14){out.innerHTML='<b>Zoom in closer</b> (a few square miles at most), then search again.';return}
+  fBusy=true;fLayer.clearLayers();$('fList').innerHTML='';fRes=null;out.textContent='Searching the parcels on screen…';
+  try{const b=map.getBounds(),where=fWhere(),feats=[];
+    for(let off=0;off<F_MAX;off+=F_PAGE){
+      const d=await arc(PARCELS+'/query',{where,geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:F_FIELDS,
+        returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID',resultOffset:off,resultRecordCount:F_PAGE});
+      feats.push(...(d.features||[]));if(!(d.features||[]).length||(!d.exceededTransferLimit&&d.features.length<F_PAGE))break}
+    const capped=feats.length>=F_MAX;
+    const own=$('fOwn').value,mail=$('fMail').value,zq=$('fZone').value.split(/[,;]/).map(zNorm).filter(Boolean);
+    let list=feats.filter(f=>{const a=f.attributes;
+      if(own&&ownType(a.OWNER_NAME)!==own)return false;
+      if(mail==='out'&&!outOfState(a))return false;if(mail==='away'&&!absentee(a))return false;return true});
+    // Zoning: look it up from the city maps when asked for, or when the list is short enough to show it.
+    let zfail=[];
+    if(zq.length||list.length<=400){out.textContent='Matching zoning from the city maps…';
+      const {zones,failed}=await zonesInView(b);zfail=failed;
+      list.forEach(f=>{const a=f.attributes,c=centerOf(f),z=c&&zones.find(z=>pip(c,z.rings));
+        const asr=String(a.CITY_ZONING||'').trim();f.zone=z?{city:z.city,raw:z.raw}:asr&&!/CONTACT/i.test(asr)?{city:'Assessor',raw:asr}:null});
+      if(zq.length)list=list.filter(f=>f.zone&&zq.some(q=>zNorm(f.zone.raw).startsWith(q)))}
+    // One row per parcel; stacked condo floors share a footprint, so keep the ground floor.
+    const seen=new Set();list=list.filter(f=>{const k=f.attributes.APN;if(seen.has(k))return false;seen.add(k);return true});
+    list.sort((x,y)=>(+y.attributes.LAND_SIZE||0)-(+x.attributes.LAND_SIZE||0));
+    fRes={list,where,at:new Date()};
+    list.forEach((f,i)=>L.polygon(ringsToLatLngs(f.geometry),{color:'#ff9f0a',weight:2,fillColor:'#ff9f0a',fillOpacity:.28}).on('click',e=>{L.DomEvent.stop(e);fOpen(i)}).addTo(fLayer));
+    const tot=list.reduce((s,f)=>s+(+f.attributes.LAND_SIZE||0),0);
+    out.innerHTML='<b>'+list.length.toLocaleString('en-US')+' lot'+(list.length===1?'':'s')+'</b> match'+(list.length===1?'es':'')+(list.length?' · '+Math.round(tot).toLocaleString('en-US')+' sf in all':'')+
+      (capped?'<br><b style="color:#ff8a65">Only the first '+F_MAX.toLocaleString('en-US')+' parcels on screen were checked. Zoom in for a complete search.</b>':'')+
+      (zfail.length?'<br><span class="m">Zoning map didn'+"'"+'t answer for '+esc(zfail.join(', '))+'; those lots use the Assessor'+"'"+'s zoning field.</span>':'')+
+      (list.length?'<br><span class="m">Orange on the map. Tap a lot to open it.</span>':'');
+    $('fList').innerHTML=list.slice(0,150).map((f,i)=>'<button class="sale" data-i="'+i+'">'+fRow(f)+'</button>').join('')+(list.length>150?'<div class="empty" style="padding:10px 0">'+(list.length-150)+' more on the map and in the CSV.</div>':'')}
+  catch(e){out.textContent='Search failed: '+e.message}
+  finally{fBusy=false}}
+const yrsSince=t=>t?((Date.now()-t)/31557600000):null;
+function fRow(f){const a=f.attributes,y=yrsSince(a.DEED_DATE),ot=ownType(a.OWNER_NAME);
+  return '<b>'+esc(String(a.PHYSICAL_ADDRESS||'No site address').replace(/\s+/g,' '))+'</b> <span class="m">· '+esc(a.APN_DASH||a.APN)+'</span><br>'+
+    (a.LAND_SIZE?Math.round(a.LAND_SIZE).toLocaleString('en-US')+' sf · '+(a.LAND_SIZE/43560).toFixed(2)+' ac':'Size not listed')+
+    (f.zone?' · '+esc(f.zone.raw)+(f.zone.city==='Assessor'?' (Assessor)':''):'')+(String(a.PUC||'').startsWith('00')?' · vacant':'')+
+    '<br><span class="m">'+esc(a.OWNER_NAME||'Owner not listed')+(ot?' · '+OWN_LBL[ot].toLowerCase():'')+(outOfState(a)?' · mails to '+esc(a.MAIL_STATE||a.MAIL_CNTRY):'')+(y!=null?' · deed '+(y<1?'this year':Math.floor(y)+' yr ago'):'')+'</span>'}
+async function fOpen(i){const f=fRes&&fRes.list[i];if(!f)return;
+  try{const d=await arc(PARCELS+'/query',{where:"APN = '"+String(f.attributes.APN).replace(/'/g,"''")+"'",outFields:'*',returnGeometry:true,outSR:4326,geometryPrecision:6});
+    const g=(d.features||[])[0];if(g)showParcel(g,true);else toast('Parcel not found')}catch(e){toast('Couldn'+"'"+'t open the parcel: '+e.message)}}
+$('findBtn').addEventListener('click',()=>{if($('find').classList.contains('open')){closeSheets();return}if(mode)setMode(mode);openSheet('find')});
+$('fGo').addEventListener('click',findLots);
+$('fList').addEventListener('click',e=>{const b=e.target.closest('.sale');if(b)fOpen(+b.dataset.i)});
+$('fClear').addEventListener('click',()=>{fLayer.clearLayers();fRes=null;$('fList').innerHTML='';$('fOut').textContent=''});
+$('fSel').addEventListener('click',()=>{if(!fRes||!fRes.list.length){toast('Search first');return}
+  const L0=fRes.list.slice(0,400);closeSheets();clearSel();if(mode!=='multi')setMode('multi');picked=[];
+  L0.forEach(f=>picked.push({key:f.attributes.APN,f,rings:ringsToLatLngs(f.geometry)}));drawPicked();
+  toast((fRes.list.length>400?'First 400 of '+fRes.list.length+' lots':L0.length+' lots')+' selected. Tap Owners for a mailing list.',4500)});
+$('fCSV').addEventListener('click',()=>{if(!fRes||!fRes.list.length){toast('Search first');return}
+  const head=['APN','Site address','Lot size (sf)','Acres','Zoning','Zoning source','Use code','Vacant','Owner','Owner type','Mail address','Mail city','Mail state','Mail ZIP','Out of state','Mail differs from site','Last deed','Latitude','Longitude'];
+  const rows=fRes.list.map(f=>{const a=f.attributes,c=centerOf(f);return [a.APN_DASH||a.APN,String(a.PHYSICAL_ADDRESS||'').replace(/\s+/g,' ').trim(),a.LAND_SIZE?Math.round(a.LAND_SIZE):'',a.LAND_SIZE?(a.LAND_SIZE/43560).toFixed(3):'',
+    f.zone?f.zone.raw:'',f.zone?f.zone.city:'',a.PUC,String(a.PUC||'').startsWith('00')?'yes':'',a.OWNER_NAME,OWN_LBL[ownType(a.OWNER_NAME)]||'',a.MAIL_ADDR1,a.MAIL_CITY,a.MAIL_STATE,a.MAIL_ZIP,
+    outOfState(a)?'yes':'',absentee(a)?'yes':'',a.DEED_DATE?localISO(new Date(a.DEED_DATE)):'',c?c[0].toFixed(6):'',c?c[1].toFixed(6):'']});
+  const csv=[head,...rows].map(r=>r.map(csvQ).join(',')).join('\r\n')+'\r\n';
+  offerFile(new Blob(['﻿'+csv],{type:'text/csv'}),'lots-'+localISO(new Date())+'.csv',$('fOut'))});
+
+/* ---------- submittal checklist: each city's own posted checklist for a new house or ADU, plus what this lot adds ---------- */
+// Items are condensed from the city documents named in each entry (read December 2026). Links go to the originals; they control.
+const CHECK={
+ Phoenix:{docs:[['Residential Plan Submittal Checklist (TRT/DOC/00082, Rev. 3/19)','https://www.phoenix.gov/pddsite/documents/TRT/dsd_trt_pdf_00082.pdf'],
+   ['Custom residences: how to submit','https://www.phoenix.gov/administration/departments/pdd/residential-building/resident-plan-reviews/custom-residences.html'],
+   ['Construction Permit / Plan Review Application','https://www.phoenix.gov/pddsite/Documents/TRT/dsd_trt_pdf_00030.pdf'],
+   ['Grading & Drainage: Residential Single Lot Checklist','https://www.phoenix.gov/pddsite/Documents/TRT/dsd_trt_pdf_00494.pdf'],
+   ['Hillside Checklist, Single Family','https://www.phoenix.gov/pddsite/Documents/TRT/dsd_trt_pdf_00050r.pdf']],
+  how:'Residential permit counter, or electronically through the city'+"'"+'s plan review systems (SHAPE PHX). Phoenix PDD: 602-262-7811.',
+  groups:[['Application',['Construction Permit / Plan Review Application, completed','Project description (new building, addition, remodel, repair) with the market value: estimated construction cost of all labor and materials','Street address or legal description (subdivision name and lot/block, or metes and bounds)','Owner/contact name, address and phone','Arizona licensed contractors listed on the application, unless the owner who will occupy the building is acting as general contractor']],
+   ['Plans',['Two complete sets of plans and calculations (24 × 36 in suggested); one set when submitted electronically','Plot plan: property lines with dimensions and bearings, existing and proposed construction, easements, streets, alleys and north arrow; setback dimensions to property lines and between buildings; allowable and actual lot coverage; required setback lines and the zoning district','Scales: ¼ in = 1 ft for foundation, floor and framing plans and front elevations; details ½ in = 1 ft or larger; plot plan 1 in = 20 ft or larger','Square footage listed separately for livable area per floor, garage, porch, patio and bays','Standard plans: show each elevation option'+"'"+'s changes to the foundation, floor and framing plans','Sheets and details sealed by the Arizona-registered engineers and architects who designed them']],
+   ['Before the permit is issued',['Grading and drainage or hillside permits, if required, must be obtained before the building permit is issued']]]},
+ Tempe:{docs:[['Administrative Completeness Review Checklist, Residential Building Permit (V3, 3/19/2013; the city still links it, marked archived)','https://www.tempe.gov/home/showpublisheddocument/15701/639119482922800000'],
+   ['Residential plan review and E-Plan submittal guidelines','https://www.tempe.gov/government/community-development/building-safety/plan-review/residential'],
+   ['Preapproved ADU and single-family plans','https://www.tempe.gov/government/community-development/building-safety/standard-plans']],
+  how:'Electronically through Tempe'+"'"+'s Citizen Access Portal. ADU questions: permitcenter@tempe.gov.',
+  groups:[['Application',['Application and fees','Project description (new building, addition/alteration, demolition, miscellaneous); special inspections form','Project address and legal description','Owner and applicant name, mailing address, contact, phone and email','Contractor information (needed for permit issuance, not plan review): City form "Contractor Affidavit"']],
+   ['Site plan (sealed by an Arizona-registered design professional)',['Address, lot size and shape, property lines with dimensions','All existing and proposed buildings, with distances to property lines','Building setbacks per Zoning & Development Code Table 4-202A','Vicinity map, streets and alleys, north arrow','Parking spaces per ZDC Section 4-602','Electric service entrance and gas meter location']],
+   ['Architectural plans (sealed)',['Code data: codes, occupancy, construction type, fire sprinklers, square footage, height, stories, lot coverage per ZDC Table 4-202A, deferred submittals','Floor plans with room uses, demolition plan, wall schedule, dimensions','Energy code envelope requirements; fire-rated assemblies; opening protection','Elevations of all four sides, building cross-sections, wall section details','Window, door and hardware schedule (U-factor and SHGC); finish schedule; attic ventilation']],
+   ['Mechanical, plumbing and electrical',['Mechanical plan sealed by a mechanical engineer or other registered design professional: equipment layout, energy code (IRC Ch. 11 / IECC Ch. 4, Manual J), duct layout per Manual D, equipment schedule, outside air and air balance, exhaust and combustion air','Plumbing and electrical plans as listed in the full checklist']]]},
+ Mesa:{docs:[['Residential Construction: steps and required documents','https://www.mesaaz.gov/business/development-services/residential-construction'],
+   ['2024 IRC Residential Construction Checklist','https://www.mesaaz.gov/files/assets/public/v/4/business-development/devsvcs/checklists/residential-construction-checklist.pdf'],
+   ['Single Family Homes Zoning Requirements Checklist','https://www.mesaaz.gov/files/assets/public/v/4/business-development/devsvcs/checklists/zoning-requirements-for-single-family.pdf'],
+   ['Contractor Licensure Verification Form','https://www.mesaaz.gov/files/assets/public/v/3/business-development/devsvcs/forms/contractor-licensure-verification.pdf']],
+  how:'Online through Mesa'+"'"+'s DIMES system; all documents as PDF. Permit Services: 480-644-4273.',
+  groups:[['Required documents (new home)',['Contractor Licensure Verification Form','Fully dimensioned site plan','Code data sheet with scope of work','Architectural, structural and engineer-sealed drawings','Grading, drainage and utilities plan (if applicable)','Electrical, plumbing and mechanical plans']],
+   ['From the 2024 IRC checklist',['Detailed project narrative, site address and vicinity map','Sheets with Arizona registrant seals: legible seal, signature, license number and signature date','Livable and non-livable areas in square feet; house footprint including garage and patios; areas by story','Location of a septic system, if any']]]},
+ Chandler:{docs:[['Home construction: permits and plans','https://www.chandleraz.gov/node/18407'],
+   ['Applications, fees and checklists','https://www.chandleraz.gov/government/departments/development-services/unified-development-manual/applications-fees-and-checklists'],
+   ['Development Permits portal','https://developmentpermits.chandleraz.gov/clics']],
+  how:'Online at Development Permits (developmentpermits.chandleraz.gov). Building plan review: 480-782-3078 · Planning: 480-782-3050.',
+  note:'Chandler'+"'"+'s posted list is written for homeowner and miscellaneous residential permits. Ask Building Plan Review for the custom-home requirements.',
+  groups:[['Plans (two sets)',['Legal description and parcel number','Plot (site) plan: property lines, all buildings on the lot, dimensions from new structures to property lines, total square footage of the lot, existing buildings and proposed work, and the required setbacks','Floor plan and building elevations','Structural details (footings, connections, truss calculations and the like)','Mechanical, plumbing and electrical plans (if applicable)','Property address and owner'+"'"+'s name on the plans']],
+   ['Application',['Plan review fees are due when the plans are submitted','Licensed contractor, unless the owner-applicant does the work','Check the subdivision'+"'"+'s zoning requirements with a Planner before submitting']]]},
+ Gilbert:{docs:[['New Residential Project Checklist (revised 1/2020)','https://www.gilbertaz.gov/home/showpublisheddocument/19297/638212323502800000'],
+   ['Residential Project Plan Requirements','https://www.gilbertaz.gov/home/showpublisheddocument/23399/637471881399870000'],
+   ['Soil Investigation & Reports (single-family)','https://www.gilbertaz.gov/home/showpublisheddocument/14504/637207556653200000'],
+   ['Permits, applications & checklists','https://www.gilbertaz.gov/departments/development-services/plan-review-inspection/permits-applications']],
+  how:'Through the Town'+"'"+'s permit portal; see the permits page. Development Services: 480-503-6700.',
+  note:'The 2020 checklist cites the 2018 IRC; the Town may have adopted newer codes since.',
+  groups:[['Required with the construction permit application',['Construction plans: site or typical plot plan, floor plan, elevations, electrical plan, gas piping diagram, braced or shear wall plan, foundation plan, framing plan, plumbing fixture schedule, sections and details','Site plans for lots outside a platted subdivision sealed by a civil engineer or surveyor','Plans show how braced walls meet code (unless a lateral analysis is provided)','Structural calculations and cut-sheets','Soil report (if not already on file with Gilbert) or engineer analysis/acceptance','Site grading and drainage plan for lots that need on-lot retention (check the subdivision list or with Gilbert Engineering)','Design Review Board approval number for builder standard plans','Fire sprinklers required in the Agritopia and Cascade subdivisions']]]},
+ Scottsdale:{docs:[['Minimum Submittal Requirements and Checklist: Single-Family Custom Houses, Guest Houses, and Major Additions/Remodels','https://ww2.scottsdaleaz.gov/Assets/ScottsdaleAZ/Building/SFR+Minimum+Submittals+Requirements+Checklist.pdf'],
+   ['Residential plan review','https://www.scottsdaleaz.gov/planning-development/plan-review-services/residential-plan-review'],
+   ['Plan submittal requirements (Owner Builder Form)','https://www.scottsdaleaz.gov/planning-development/plan-review-services/plan-submittal-requirements']],
+  how:'Electronically in the Scottsdale SPUR portal (the checklist still describes paper sets). One Stop Shop: 480-312-2500.',
+  groups:[['Building set',['Completed permit application (Single Family Residential Application for Permitting)','Complete sealed set of plans, including civil site plan, mechanical, electrical and plumbing','Water meter calculations','Soils waiver or soils report','Structural calculations','REScheck energy code compliance','Truss calculations or a deferred submittal form','Manual S and J HVAC equipment design calculations']],
+   ['Planning, engineering and drainage set',['Request for site visit, signed','Civil site plan (grading and drainage plan)','Native plant inventory and plan (may be on the civil site plan)','Revegetation plan (ESL areas only)','Floor, foundation and building elevation plans','Roof plan analysis (ESL areas only)','404 certification','Drainage report (lots in flood zone A, AE, AO or AH)','Application for releases and dedications (signed by the staff contact)','Owner Builder Form, if the owner is applying for new construction']]]}};
+const cityOfZone=(a,z)=>{const n=z&&!z.none?z.city:'',J=String(a.JURISDICTION||'').toUpperCase();return Object.keys(CHECK).find(k=>k===n||J.includes(k.toUpperCase()))||null};
+// What this lot adds, from the parcel sheet's own lookups. Each note says where it comes from.
+function lotNotes(city,r){const out=[],ov=(r.ov&&r.ov.list)||[],z=r.zone||{},sf=(r.flood||[]).some(x=>x[0]);
+  if(sf){const t={Mesa:'In a FEMA flood zone: Mesa says you must get approval from the Flood Control District of Maricopa County before applying for a Mesa construction permit.',
+      Scottsdale:'In a FEMA flood zone: Scottsdale'+"'"+'s checklist requires a drainage report for lots in zones A, AE, AO and AH.',
+      Gilbert:'In a FEMA floodplain: Gilbert'+"'"+'s checklist requires the site or grading and drainage plan to be sealed by a registrant.'}[city];
+    out.push(t||'In a FEMA Special Flood Hazard Area: ask the city'+"'"+'s floodplain office what it needs before you submit.')}
+  ov.filter(o=>o.kind==='historic').forEach(o=>out.push(o.name+': exterior work may need historic preservation review. Ask the city'+"'"+'s historic preservation office first.'));
+  ov.filter(o=>o.adu==='no'||o.adu==='check').forEach(o=>out.push(o.name+(o.adu==='no'?': the state ADU law doesn'+"'"+'t apply here (A.R.S. 28-8461); the city'+"'"+'s own ADU rules decide.':': the state ADU law doesn'+"'"+'t apply where airport noise is over 65 dB (A.R.S. 9-461.18 G).')));
+  if(city==='Scottsdale'&&/ESL/i.test(z.raw||''))out.push('Zoned '+z.raw+': the ESL items on Scottsdale'+"'"+'s checklist apply (revegetation plan, roof plan analysis).');
+  if(z.warn&&z.warn.length&&/planned development/.test(z.warn[0]))out.push('Planned development zoning ('+z.raw+'): get the approved development standards for the plot plan.');
+  if(r.fis&&r.fis.ft!=null&&r.fis.ft<2640)out.push('Earth fissure mapped about '+Math.round(r.fis.ft/10)*10+' ft away (AZGS). Make sure the soils report addresses it.');
+  return out}
+function checkData(){const f=selFeature;if(!f)return null;const a=f.attributes,r=parcelRecs||{},city=cityOfZone(a,r.zone),C=city&&CHECK[city];
+  const z=r.zone&&!r.zone.none?r.zone:null,std=z&&z.std,plan=sbPlan;
+  const site=[];if(z)site.push('Zoning: '+z.city+' '+(z.raw||z.label));
+  if(std&&!std.comm){const s=stdSetbacks(std),ft=v=>v==null?'—':v+' ft';site.push('Setbacks (base district): front '+ft(s.front)+' · rear '+ft(s.rear)+' · interior side '+(std.isTot?std.is+' ft min, '+std.isTot+' ft both sides':ft(s.interior))+' · street side '+ft(s.street))}
+  const sk=sketchRings();if(sk.length&&plan){const area=sk.reduce((s,r0)=>{const P=planar(r0[0][0],r0[0][1]);return s+Math.abs(ringArea(r0.map(p=>P.fwd(p))))},0);site.push('Your sketch: '+Math.round(area*FT*FT).toLocaleString('en-US')+' sf footprint')}
+  return {a,city,C,notes:city?lotNotes(city,r):[],site}}
+function checkHTML(){const d=checkData();if(!d)return '<div class="empty">Open a parcel first.</div>';const {a,city,C,notes}=d;
+  if(!C)return '<div class="empty">No checklist here for '+esc(a.JURISDICTION||'this area')+'. Checklists cover Phoenix, Tempe, Mesa, Chandler, Gilbert and Scottsdale.</div>';
+  const r=parcelRecs||{},wait=!r.zone||!r.ov||!r.flood||!r.fis;
+  return '<div class="sub">'+esc(city)+' · new house or ADU · '+esc(String(a.PHYSICAL_ADDRESS||a.APN_DASH||'').replace(/\s+/g,' '))+'</div>'+
+    (wait?'<div class="sub">Still looking up this lot'+"'"+'s zoning, flood zone and overlays. Close and reopen the checklist in a moment for the notes that depend on them.</div>':'')+
+    (notes.length?'<h3>For this lot</h3><ul class="ck">'+notes.map(t=>'<li><b>'+esc(t)+'</b></li>').join('')+'</ul>':'')+
+    C.groups.map(([h,items])=>'<h3>'+esc(h)+'</h3><ul class="ck">'+items.map(t=>'<li><label><input type="checkbox"> '+esc(t)+'</label></li>').join('')+'</ul>').join('')+
+    '<h3>Submit</h3><div class="sub" style="color:var(--ink)">'+esc(C.how)+'</div>'+(C.note?'<div class="sub">'+esc(C.note)+'</div>':'')+
+    '<h3>The city'+"'"+'s documents</h3><div class="sub">'+C.docs.map(([t,u])=>lk(u,esc(t))).join('<br>')+'</div>'+
+    '<p class="sub">Condensed from the documents above, as posted in December 2026. The city'+"'"+'s current documents control, and plan reviewers can ask for more.</p>'}
+async function checkPDF(){const d=checkData();if(!d||!d.C){toast('No checklist for this parcel');return}
+  const {a,city,C,notes,site}=d,w=pageWriter(612,792,true),box=()=>{const o=w.ops(),x=w.M,y=w.y+2;[[x,y,x+7,y],[x+7,y,x+7,y+7],[x+7,y+7,x,y+7],[x,y+7,x,y]].forEach(([x1,y1,x2,y2])=>o.push({k:'l',x1,y1,x2,y2,c:INK,w:.6}))};
+  w.text(city+' submittal checklist: new house or ADU',{s:15,b:true});w.y+=2;
+  w.text(String(a.PHYSICAL_ADDRESS||'No site address').replace(/\s+/g,' ')+' · APN '+(a.APN_DASH||a.APN)+' · '+localISO(new Date()),{s:9,c:MUTE});
+  if(site.length){w.head('Site');site.forEach(t=>w.text(t,{s:9}))}
+  if(notes.length){w.head('For this lot');notes.forEach(t=>{w.text('• '+t,{s:9,b:true});w.y+=2})}
+  C.groups.forEach(([h,items])=>{w.head(h);items.forEach(t=>{w.room(14);box();w.text(t,{s:9,x:w.M+14});w.y+=3})});
+  w.head('Submit');w.text(C.how,{s:9});if(C.note){w.y+=3;w.text(C.note,{s:9,c:MUTE})}
+  w.head('Source documents');C.docs.forEach(([t,u])=>{w.text(t,{s:9,b:true});w.text(u,{s:8,c:MUTE});w.y+=3});
+  w.y+=6;w.text('Condensed from the city documents above as posted in December 2026. The city'+"'"+'s current documents control, and plan reviewers can ask for more. Made with PersonalParcelPhoenix.',{s:8,c:MUTE});
+  const out=$('chkOut');out.textContent='';offerFile(await pdfFromPages(w.pages,612,792),'checklist-'+String(a.APN||'parcel')+'.pdf',out)}
+function openCheck(){$('chkBody').innerHTML=checkHTML();$('chkOut').textContent='';openSheet('chk')}
+$('chkPDF').addEventListener('click',()=>checkPDF().catch(e=>{$('chkOut').textContent='Couldn'+"'"+'t make the PDF: '+e.message}));
+document.addEventListener('click',e=>{if(e.target.closest('[data-close="chk"]')&&selFeature)setTimeout(()=>openSheet('info'),0)});
 
 /* ---------- open a shared parcel link (?apn=) ---------- */
 {const q=new URLSearchParams(location.search).get('apn');if(q){const apn=q.replace(/[^0-9A-Za-z]/g,'').toUpperCase();
