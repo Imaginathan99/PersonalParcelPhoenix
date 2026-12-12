@@ -27,7 +27,10 @@ test('loads every script and draws parcels', async ({page}) => {
 test('?apn= opens the parcel sheet with a tax estimate that matches the Treasurer', async ({page}) => {
   await page.goto('/?apn=16227012A');   // 318 W Georgia Ave: the Treasurer's 2026 bill is $1,366.04
   await expect(sheet(page).locator('h2, [role=heading]').first()).toContainText('318 W GEORGIA AVE');
-  await expect(page.locator('#phxZ')).toContainText('R1-10', {timeout: 45000});
+  // Phoenix's zoning server is sometimes down; then the tile shows a dash. Either way it must stop waiting.
+  await expect(page.locator('#tZone')).not.toHaveClass(/wait/, {timeout: 45000});
+  await expect(page.locator('#tTax')).toHaveText('$1,366', {timeout: 45000});
+  await expect(page.locator('#sum-tax')).toContainText('about $1,366 a year');
   await expect(page.locator('#taxZ')).toContainText('2026: about $1,366', {timeout: 45000});
   await expect(page.locator('#taxZ')).toContainText('Tax area 381300');
 });
@@ -63,4 +66,27 @@ test('tax table: every tax area has three positive rates and a 6-digit code', as
   const bad = await page.evaluate(() => Object.entries(TAX_AREAS)
     .filter(([k, [code, p, r, s]]) => !/^\d+\|[A-Z]/.test(k) || !/^\d{6}$/.test(code) || !(p > 0 && r > 0 && r <= p && s >= 0)).map(([k]) => k));
   expect(bad).toEqual([]);
+});
+
+test('parcel sheet: opens at half height, More reveals the extra actions, dragging moves between heights', async ({page}) => {
+  await page.goto('/?apn=16227012A');
+  const info = page.locator('#info');
+  await expect(info).toHaveAttribute('data-d', 'half');
+  await expect(page.locator('#moreRow')).toBeHidden();
+  await page.click('#moreBtn');
+  await expect(page.locator('#moreRow')).toBeVisible();
+  await expect(page.locator('#moreRow')).toContainText('Assessor record');
+  const drag = async dy => {const b = await page.locator('#info .grab').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + 2);await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(b.x + b.width / 2, b.y + 2 + dy * i / 8);
+    await page.mouse.up();await page.waitForTimeout(800);};
+  await drag(200);
+  await expect(info).toHaveAttribute('data-d', 'peek');
+  await expect(page.locator('.acts')).toBeInViewport({ratio: 1});
+  await drag(-120);
+  await expect(info).toHaveAttribute('data-d', 'half');
+  await drag(-120);
+  await expect(info).toHaveAttribute('data-d', 'full');
+  // Sections fold to a one-line summary
+  await expect(page.locator('#sum-sales')).toHaveText(/\d+ sales?|None/, {timeout: 45000});
 });

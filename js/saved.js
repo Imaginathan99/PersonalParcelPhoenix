@@ -21,7 +21,7 @@ async function initSaved(feature){
   const apn=feature.attributes.APN,box=$('pNotes'),btn=$('saveBtn');if(!box||!btn)return;
   let rec=null;try{rec=await savedDB.get(apn)}catch(e){btn.disabled=true;btn.title='Saving isn'+"'"+'t available in this browser';return}
   if(selFeature!==feature)return;
-  const paint=()=>{btn.textContent=rec?'★ Saved':'☆ Save';btn.setAttribute('aria-pressed',!!rec);btn.style.borderColor=rec?'var(--acc)':'';
+  const paint=()=>{btn.innerHTML=rec?'<i>★</i>Saved':'<i>☆</i>Save';btn.setAttribute('aria-pressed',!!rec);btn.style.borderColor=rec?'var(--acc)':'';
     const ph=(rec&&rec.photos)||[];
     box.innerHTML='<h3>My notes</h3><textarea id="noteTxt" rows="3" placeholder="Notes about this parcel. Saved on this device as you type.">'+esc(rec&&rec.note||'')+'</textarea>'+
       '<div class="row"><label class="btn" for="photoIn">Add photo</label><input type="file" id="photoIn" accept="image/*" hidden multiple>'+(rec?'<span class="sub" style="align-self:center;margin:0">Saved '+new Date(rec.saved).toLocaleDateString('en-US')+'</span>':'')+'</div>'+

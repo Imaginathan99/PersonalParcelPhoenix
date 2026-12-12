@@ -36,3 +36,7 @@ function taxHTML(a,t){
   return rows.map(line).join('<br>')+
     '<br><span class="m">Tax area '+esc(t.r[0])+': '+esc(t.elem||'no elementary district')+(t.hs&&t.hs!=='NONE'?' · '+esc(t.hs):'')+' · '+esc(t.city)+'. Rates from the county'+"'"+'s '+lk(TAX_RATE_URL,TAX_RATE_YR+' tax rates')+
     '. Leaves out fire districts, street lighting and other special districts, and any exemptions. The Treasurer'+"'"+'s bill is the real amount.</span>'}
+// The latest year's estimate for the sheet's tile: {yr, tax}, tax null when the owner is a government body (usually exempt).
+function taxNow(a,t){if(ownType(a.OWNER_NAME)==='gov')return {yr:+String(a.TAX_YR_PREV||'').trim(),tax:null};
+  const e=[[a.TAX_YR_PREV,a.LPV_PREV,a.LC_PREV],[a.TAX_YR_CUR,a.LPV_CUR,a.LC_CUR]].map(([y,v,lc])=>taxFor(t,numV(v),lc,+String(y||'').trim())).filter(Boolean);
+  return e.find(x=>x.yr<=TAX_RATE_YR)||e[0]||null}

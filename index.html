@@ -13,7 +13,7 @@
 <style>
 /* Field map for Maricopa County: Assessor aerials + parcels, Phoenix zoning + permits, live GPS. */
 /* Look: iOS-style "liquid glass" — translucent blurred panels with a light rim, and spring motion. */
-:root{--bg:#0b0d10;--panel:rgba(26,30,36,.7);--line:rgba(255,255,255,.12);--ink:#f5f7fa;--mute:rgba(235,240,245,.62);--acc:#ffd60a;--blue:#0a84ff;--green:#30d158;
+:root{--bg:#0b0d10;--panel:rgba(26,30,36,.7);--line:rgba(255,255,255,.12);--ink:#f5f7fa;--mute:rgba(235,240,245,.7);--acc:#ffd60a;--blue:#0a84ff;--green:#30d158;
   --glass:rgba(22,26,32,.44);--glass-hi:rgba(20,24,30,.66);--fill:rgba(255,255,255,.09);--fill-hi:rgba(255,255,255,.2);
   --blur:blur(24px) saturate(190%) brightness(1.05);
   --sheen:linear-gradient(160deg,rgba(255,255,255,.17),rgba(255,255,255,.04) 34%,rgba(255,255,255,0) 58%,rgba(255,255,255,.06));
@@ -112,7 +112,8 @@ button,input,select{font:inherit;color:inherit}
 .grab::after{content:"";position:absolute;left:-60px;right:-60px;top:-12px;bottom:-12px}
 .sh{display:flex;align-items:flex-start;gap:8px;touch-action:none}
 .sh h2{flex:1;margin:0;font-size:21px;line-height:1.25;font-weight:700;letter-spacing:-.01em}
-.x{width:34px;height:34px;flex:none;margin:-2px -4px 0 0;border:0;border-radius:50%;background:var(--fill);color:var(--mute);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.x{position:relative;width:36px;height:36px;flex:none;margin:-2px -4px 0 0;border:0;border-radius:50%;background:var(--fill);color:var(--mute);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.x::after{content:"";position:absolute;inset:-5px}
 .x:hover{background:var(--fill-hi);color:var(--ink)}
 .sub{color:var(--mute);font-size:14px;margin:2px 0 10px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:10px 0 14px;font-size:15px;background:var(--fill);border-radius:18px;padding:12px 14px}
@@ -133,6 +134,35 @@ dd a.lk{display:inline;padding:0}
 .permit b{font-size:15px}
 #pNotes textarea{width:100%;min-height:70px;background:var(--fill);border:0;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14);border-radius:16px;padding:12px;font-size:16px;color:var(--ink);resize:vertical;outline:none;transition:box-shadow .25s}
 #pNotes textarea:focus{box-shadow:inset 0 0 0 1.5px rgba(255,214,10,.6)}
+/* parcel sheet: a maps-style place card with three heights (peek, half, full), key facts up top, sections that fold */
+#info{height:58vh;max-height:none;background:var(--sheen),rgba(18,21,26,.9);
+  transition:transform .7s var(--spring),opacity .35s,visibility 0s .7s,height .55s var(--spring)}
+#info.open{transition:transform .7s var(--spring),opacity .25s,visibility 0s,height .55s var(--spring)}
+#info.drag{transition:none}
+#info.d-peek{height:var(--peek,250px);overflow:hidden;background:var(--sheen),rgba(18,21,26,.82)}
+#info.d-full{height:calc(100% - 84px - env(safe-area-inset-top))}
+#info .grab{cursor:pointer}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 8px}
+.fact{background:var(--fill);border-radius:14px;padding:8px 9px 7px}
+.fact b{display:block;font-size:17px;line-height:1.25;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fact span{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fact b.wait{color:var(--mute);font-weight:400}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 6px}
+.acts .btn{flex-direction:column;gap:2px;min-height:56px;padding:6px 4px;border-radius:16px;font-size:12px;font-weight:600}
+.acts .btn i{font-style:normal;font-size:19px;line-height:1;height:20px;display:grid;place-items:center}.acts .btn svg{width:20px;height:20px;fill:currentColor}
+.acts .btn[aria-pressed="true"],.acts .btn[aria-expanded="true"]{color:var(--acc)}
+#moreRow{margin:4px 0 6px}#moreRow[hidden]{display:none}
+details.sec{background:var(--fill);border-radius:18px;margin:8px 0;padding:0 14px}
+details.sec[open]{padding-bottom:10px}
+details.sec>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:52px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+details.sec>summary::-webkit-details-marker{display:none}
+.sec .st{font-weight:600;font-size:16px;flex:none}
+.sec .ss{flex:1;text-align:right;color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec>summary::after{content:"";flex:none;width:7px;height:7px;margin:0 2px 3px 2px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .3s var(--spring)}
+.sec[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px}
+.sec h3:first-child{display:none}
+.sec dl,.sec .vt{background:none;padding:0;border-radius:0;margin-top:2px}
+dt.long{grid-column:1/-1;margin-top:4px}dd.long{grid-column:1/-1;text-align:left;margin-top:-5px}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.thumb{width:72px;height:72px;padding:0;border:0;border-radius:14px;overflow:hidden;background:#000;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.3),inset 0 0 0 .5px rgba(255,255,255,.2)}.thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .pview{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(30px) saturate(150%);backdrop-filter:blur(30px) saturate(150%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px);animation:fadein .35s both}
 .pview img{max-width:100%;max-height:80vh;object-fit:contain;border-radius:18px;animation:bloom .65s var(--spring) both}
@@ -335,7 +365,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11n</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-12a</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 

@@ -29,6 +29,34 @@ async function shareParcel(a){
   try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url)}}
 const val=v=>(v==null||String(v).trim()==='')?'—':esc(String(v).trim());
 
+/* Parcel sheet layout: key-fact tiles, folding sections with a one-line summary, and icons for the action row */
+const ICON={dir:'<svg viewBox="0 0 24 24"><path d="M21.7 11.3 12.7 2.3a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 0 1 1-1h5V7.5l3.5 3.5z"/></svg>',
+  share:'<svg viewBox="0 0 24 24"><path d="M12 2.6 7.3 7.3l1.4 1.4L11 6.4V15h2V6.4l2.3 2.3 1.4-1.4zM5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10h-3v2h1v8H7v-8h1v-2z"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>'};
+const shortMoney=n=>n==null||!isFinite(n)?'—':n>=1e6?'$'+(n/1e6).toFixed(n>=1e7?0:1)+'M':n>=1e4?'$'+Math.round(n/1e3)+'K':'$'+Math.round(n).toLocaleString('en-US');
+const fact=(big,small,id)=>'<div class="fact"><b'+(id?' id="'+id+'" class="wait"':'')+'>'+big+'</b><span>'+small+'</span></div>';
+// Which sections are open is remembered on this device, so the parts you read stay open from parcel to parcel.
+const SEC_KEY='pm-sections',secOpen=(()=>{try{return JSON.parse(localStorage.getItem(SEC_KEY))||{prop:1}}catch(e){return {prop:1}}})();
+const sec=(id,title,body,sum)=>'<details class="sec" id="sec-'+id+'" data-sec="'+id+'"'+(secOpen[id]?' open':'')+'><summary><span class="st">'+title+'</span><span class="ss" id="sum-'+id+'">'+(sum||'')+'</span></summary>'+body+'</details>';
+const setSum=(id,txt)=>{const el=$('sum-'+id);if(el)el.textContent=txt||''};
+const setFact=(id,txt)=>{const el=$(id);if(el){el.textContent=txt;el.classList.remove('wait')}};
+document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.sec'))return;
+  secOpen[d.dataset.sec]=d.open?1:0;try{localStorage.setItem(SEC_KEY,JSON.stringify(secOpen))}catch(err){}},true);
+// Keep the summaries and the long-answer layout in step with whatever the lookups write into the sheet.
+let sheetObs=null;
+function watchSheet(){if(sheetObs)sheetObs.disconnect();const body=$('infoBody');
+  const run=()=>{sheetObs.disconnect();
+    body.querySelectorAll('dd').forEach(dd=>{const long=dd.textContent.length>60;dd.classList.toggle('long',long);const dt=dd.previousElementSibling;if(dt&&dt.tagName==='DT')dt.classList.toggle('long',long)});
+    const count=(id,one,many,none)=>{const box=$(id);if(!box||/Loading/.test(box.textContent))return;
+      const on=box.querySelectorAll(':scope>.permit,:scope>.sale').length,nr=box.querySelectorAll('.near .permit,.near .sale').length;
+      setSum(id==='pSales'?'sales':id==='pCases'?'cases':'permits',on+nr?(on?on+' '+(on===1?one:many):none)+(nr?' · '+nr+' nearby':''):box.classList.contains('empty')?none:'')};
+    count('pSales','sale','sales','None');count('pCases','case','cases','None here');count('pPermits','permit','permits','None here');
+    const sb=$('saveBtn'),ph=body.querySelectorAll('#pNotes .thumb').length,note=($('noteTxt')||{}).value;
+    setSum('notes',[sb&&sb.getAttribute('aria-pressed')==='true'?'Saved':'',note?'Note':'',ph?ph+' photo'+(ph>1?'s':''):''].filter(Boolean).join(' · ')||'Not saved');
+    const bd=body.querySelector('#bHere dd');if(bd)setSum('build',bd.textContent.split(/\.\s|;|\(/)[0].trim());
+    sheetObs.observe(body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-pressed']})};
+  sheetObs=new MutationObserver(()=>{clearTimeout(watchSheet.t);watchSheet.t=setTimeout(run,60)});run()}
+
 /* SHAPE PHX address page lookup, from data/shape/*.json (built by tools/build-shape-index.ps1 from the portal's sitemap) */
 const shapeShards={};
 const slugPart=v=>String(v||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -48,18 +76,22 @@ async function shapeAddressId(a){
 async function showParcel(feature,fly){
   const a=feature.attributes,rings=ringsToLatLngs(feature.geometry);clearSel();selFeature=feature;
   sel=L.polygon(rings,{color:'#ff3d7f',weight:3,fillColor:'#ff3d7f',fillOpacity:.12,interactive:false}).addTo(map);
-  if(fly)map.flyToBounds(sel.getBounds(),{maxZoom:19,paddingBottomRight:[0,window.innerHeight*.45],duration:1.1});
+  if(fly)map.flyToBounds(sel.getBounds(),{maxZoom:19,paddingBottomRight:[0,window.innerHeight*.6],duration:1.1});
   const apn=a.APN_DASH||a.APN||'';const c=sel.getBounds().getCenter(),c0=c;
   const acres=a.LAND_SIZE?(a.LAND_SIZE/43560):null;const asrURL='https://mcassessor.maricopa.gov/mcs/?q='+encodeURIComponent(a.APN||apn)+'&mod=pd';
   $('infoBody').innerHTML='<div class="sh"><h2>'+(a.PHYSICAL_ADDRESS?lk(mapsURL(a.PHYSICAL_ADDRESS),val(a.PHYSICAL_ADDRESS)):'No site address')+'</h2><button class="x" data-close="info" aria-label="Close">×</button></div>'+
    '<div class="sub">APN '+esc(apn)+(a.JURISDICTION?' · '+esc(a.JURISDICTION):'')+'</div>'+
-   '<div class="row"><a class="btn" href="'+asrURL+'" target="_blank" rel="noopener">Assessor record</a>'+
-   '<button class="btn" id="saveBtn" aria-pressed="false">☆ Save</button><button class="btn" id="copyApn">Copy APN</button>'+
-   '<a class="btn" href="https://maps.apple.com/?daddr='+c.lat.toFixed(6)+','+c.lng.toFixed(6)+'">Directions</a></div>'+
-   '<div class="row"><button class="btn" id="shareBtn">Share</button><a class="btn" href="'+svURL(c)+'" target="_blank" rel="noopener">Street View</a>'+
-   '<a class="btn" href="'+treasURL(a)+'" target="_blank" rel="noopener">Tax bill</a><button class="btn" id="chkBtn">Checklist</button></div>'+
-   (/PHOENIX/i.test(a.JURISDICTION||'')?'<div class="row"><button class="btn" id="entBtn" style="border-color:var(--acc)">Entitlement path: rezoning options ›</button></div>':'')+
-   '<dl><dt>Owner</dt><dd>'+(a.OWNER_NAME?lk(assessorQ(a.OWNER_NAME),val(a.OWNER_NAME)):'—')+'</dd>'+
+   // At a glance: the four facts people look for first. Zoning and tax fill in when their lookups return.
+   '<div class="facts">'+fact(acres==null?'—':acres>=.1?acres.toFixed(2)+' ac':Math.round(a.LAND_SIZE).toLocaleString('en-US'),acres!=null&&acres>=.1?Math.round(a.LAND_SIZE).toLocaleString('en-US')+' sf lot':'Lot, sq ft',0)+
+     fact('…','Zoning','tZone')+fact(shortMoney(numV(a.FCV_CUR)),'Value '+val(a.TAX_YR_CUR),0)+fact('…','Tax a year','tTax')+'</div>'+
+   '<div class="acts"><button class="btn" id="saveBtn" aria-pressed="false"><i>☆</i>Save</button>'+
+     '<a class="btn" href="https://maps.apple.com/?daddr='+c.lat.toFixed(6)+','+c.lng.toFixed(6)+'"><i>'+ICON.dir+'</i>Directions</a>'+
+     '<button class="btn" id="shareBtn"><i>'+ICON.share+'</i>Share</button>'+
+     '<button class="btn" id="moreBtn" aria-expanded="false" aria-controls="moreRow"><i>'+ICON.more+'</i>More</button></div>'+
+   '<div id="moreRow" class="row" hidden>'+(/PHOENIX/i.test(a.JURISDICTION||'')?'<button class="btn" id="entBtn" style="border-color:var(--acc)">Entitlement path ›</button>':'')+
+     '<a class="btn" href="'+asrURL+'" target="_blank" rel="noopener">Assessor record</a><a class="btn" href="'+treasURL(a)+'" target="_blank" rel="noopener">Tax bill</a>'+
+     '<a class="btn" href="'+svURL(c)+'" target="_blank" rel="noopener">Street View</a><button class="btn" id="copyApn">Copy APN</button><button class="btn" id="chkBtn">Checklist</button></div>'+
+   sec('prop','Property','<dl><dt>Owner</dt><dd>'+(a.OWNER_NAME?lk(assessorQ(a.OWNER_NAME),val(a.OWNER_NAME)):'—')+'</dd>'+
    '<dt>Zoning (Assessor)</dt><dd>'+val(a.CITY_ZONING)+'</dd>'+
    '<dt>Zoning (city)</dt><dd id="phxZ">…</dd>'+
    '<dt>Middle housing</dt><dd id="mhZ">…</dd>'+
@@ -73,13 +105,16 @@ async function showParcel(feature,fly){
    '<dt>Subdivision</dt><dd>'+(a.SUBNAME?lk(assessorQ(a.SUBNAME),val(a.SUBNAME)+(a.LOT_NUM?' · Lot '+esc(a.LOT_NUM):'')):'—')+'</dd>'+
 
    '<dt>Last sale</dt><dd>'+lk(asrURL,val(a.SALE_DATE)+(a.SALE_PRICE?' · '+money(a.SALE_PRICE):''))+'</dd>'+
-   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>'+
-   valuesHTML(a,asrURL)+
-   '<div id="pNotes"></div><div id="bHere"></div><div id="zStd"></div>'+
-   '<h3>Recent sales nearby</h3><div id="pSales" class="empty">Loading…</div>'+
-   '<h3>Zoning &amp; planning cases on this parcel</h3><div id="pCases" class="empty">Loading…</div>'+
-   '<h3>Permits on this parcel</h3><div id="shapeLink"></div><div id="pPermits" class="empty">Loading…</div>';
-  openSheet('info');
+   '<dt>Mailing address</dt><dd>'+(a.MAIL_ADDRESS?lk(mapsURL(a.MAIL_ADDRESS),val(a.MAIL_ADDRESS)):'—')+'</dd></dl>',esc(String(a.OWNER_NAME||'').trim()))+
+   sec('tax','Values &amp; taxes','<div>'+valuesHTML(a,asrURL)+'</div>',shortMoney(numV(a.FCV_CUR))+' value')+
+   sec('build','What can I build?','<div id="bHere"><div class="empty">Loading…</div></div>')+
+   sec('zone','Zoning standards','<div id="zStd"><div class="empty">Loading…</div></div>')+
+   sec('notes','My notes','<div id="pNotes"></div>')+
+   sec('sales','Recent sales nearby','<div id="pSales" class="empty">Loading…</div>')+
+   sec('cases','Zoning &amp; planning cases','<div id="pCases" class="empty">Loading…</div>')+
+   sec('permits','Permits','<div id="shapeLink"></div><div id="pPermits" class="empty">Loading…</div>');
+  openSheet('info');setDetent('half');watchSheet();
+  $('moreBtn').addEventListener('click',e=>{const r=$('moreRow'),o=r.hidden;r.hidden=!o;e.currentTarget.setAttribute('aria-expanded',o)});
   // Phoenix's map feed leaves out many permits (finaled, older, sub-records). Link the address's own SHAPE PHX page, which lists them all.
   if(/PHOENIX/i.test(a.JURISDICTION||''))shapeAddressId(a).then(id=>{const el=$('shapeLink');if(!el||!id)return;
     el.innerHTML='<div class="row"><a class="btn" style="border-color:var(--acc)" href="https://shapephx.phoenix.gov/s/address/'+esc(id)+'" target="_blank" rel="noopener">All permits &amp; complaints in SHAPE PHX ›</a></div>'});
@@ -92,10 +127,13 @@ async function showParcel(feature,fly){
   const ovP=overlaysAt(c).catch(()=>({list:[],failed:1}));
   ovP.then(o=>{if(selFeature!==feature)return;parcelRecs.ov=o;const el=$('ovZ');if(el)el.innerHTML=ovHTML(o)});
   withTimeout(zoningAt(a,c),15000).catch(()=>({none:'Unavailable'})).then(async z=>{const el=$('phxZ');if(!el||selFeature!==feature)return;parcelRecs.zone=z;
-    if(z.none){el.textContent=z.none;return}
+    const noStd=msg=>{const zb=$('zStd'),bb=$('bHere');if(zb)zb.innerHTML='<div class="empty">'+msg+'</div>';if(bb)bb.innerHTML='<div class="empty">Needs a zoning standard table, which this parcel doesn'+"'"+'t have.</div>';setSum('zone','No table');setSum('build','—')};
+    const asr=String(a.CITY_ZONING||'').trim();
+    if(z.none){el.textContent=z.none;setFact('tZone',asr&&asr.length<12?asr:'—');noStd('No city zoning map here.');return}
+    setFact('tZone',z.key||z.raw||'—');setSum('zone',z.city+' '+(z.key||z.raw||''));
     const t=esc(z.city+' · '+(z.label||z.raw||'—'))+(z.src==='assessor'?' <span class="m">(from the Assessor)</span>':'');el.innerHTML=z.link?lk(z.link,t):t;
     const box=$('zStd');if(!box)return;const std=z.std;
-    if(!std){if(z.raw)box.innerHTML='<h3>Zoning standards</h3><div class="empty">No standard table here for '+esc(z.city+' '+z.raw)+'. Planned developments (PAD, PUD, PCD), form-based and special districts set their own standards; see the zoning link above.</div>';return}
+    if(!std){noStd('No standard table');if(z.raw)box.innerHTML='<h3>Zoning standards</h3><div class="empty">No standard table here for '+esc(z.city+' '+z.raw)+'. Planned developments (PAD, PUD, PCD), form-based and special districts set their own standards; see the zoning link above.</div>';return}
     if(std.mh&&$('mhZ'))$('mhZ').dataset.set=1,$('mhZ').innerHTML='Permitted in '+esc(z.city)+' '+esc(z.key)+'<br><span class="m">Mesa allows duplex to fourplex and townhomes in its RS and RSL districts (§11-31-38), no overlay needed</span>';
     box.innerHTML=stdHTML(std,z.key,a,null,z);
     const plan=await showSetbacks(feature,std,z.key).catch(()=>null);
@@ -103,8 +141,9 @@ async function showParcel(feature,fly){
     const [ov,mh]=await Promise.all([ovP,mhP]);if(selFeature!==feature)return;
     const s={z,plan,a,ov:ov.list,mh:!!(mh&&std.sf)};parcelRecs.build=s;const bh=$('bHere');if(bh)bh.innerHTML=buildHTML(s)});
   // Property tax estimate from the parcel's tax area
-  withTimeout(taxAreaAt(a,c),15000).then(t=>{const el=$('taxZ');if(el&&selFeature===feature)el.innerHTML=taxHTML(a,t)})
-    .catch(()=>{const el=$('taxZ');if(el&&selFeature===feature)el.innerHTML='<span class="m">School district map unavailable; see the Treasurer.</span>'});
+  withTimeout(taxAreaAt(a,c),15000).then(t=>{const el=$('taxZ');if(!el||selFeature!==feature)return;el.innerHTML=taxHTML(a,t);
+      const e=taxNow(a,t);setFact('tTax',e?e.tax==null?'$0?':shortMoney(e.tax):'—');if(e&&e.tax!=null)setSum('tax','about '+shortMoney(e.tax)+' a year ('+e.yr+')')})
+    .catch(()=>{const el=$('taxZ');if(el&&selFeature===feature){el.innerHTML='<span class="m">School district map unavailable; see the Treasurer.</span>';setFact('tTax','—')}});
   // Earth fissures and slope
   Promise.allSettled([withTimeout(fissuresNear(c),15000),withTimeout(lotSlope(rings),15000)]).then(([fz,sl])=>{const el=$('hzZ');if(!el||selFeature!==feature)return;const out=[];
     if(fz.status==='fulfilled'){const {best,study}=fz.value,ft=best?best.d*FT:null;parcelRecs.fis={ft,study:!!study};

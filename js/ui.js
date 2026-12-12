@@ -106,14 +106,25 @@ addEventListener('online',netBadge);addEventListener('offline',netBadge);netBadg
 /* ---------- sheets ---------- */
 function openSheet(id){for(const s of document.querySelectorAll('.sheet'))s.classList.toggle('open',s.id===id)}
 function closeSheets(){for(const s of document.querySelectorAll('.sheet'))s.classList.remove('open')}
+/* The parcel sheet rests at three heights like a maps place card: peek (title, key facts, actions), half and full. */
+const DETENTS=['peek','half','full'];
+function setDetent(d){const s=$('info');if(!s)return;DETENTS.forEach(k=>s.classList.toggle('d-'+k,k===d));s.dataset.d=d;
+  if(d==='peek'){const acts=s.querySelector('.acts');if(acts)s.style.setProperty('--peek',Math.round(acts.getBoundingClientRect().bottom-s.getBoundingClientRect().top+s.scrollTop+parseFloat(getComputedStyle(s).paddingBottom)+4)+'px');s.scrollTop=0}}
+const stepDetent=dir=>{const s=$('info'),i=DETENTS.indexOf(s.dataset.d||'half')+dir;if(i<0){const c=s.querySelector('[data-close]');if(c)c.click();else closeSheets();return}setDetent(DETENTS[Math.min(i,2)])};
+{const s=$('info');
+  // Tap the grabber to cycle; tap the peeking card to raise it; scrolling the half-height card raises it to full.
+  s.addEventListener('click',e=>{if(Date.now()-(s._dragT||0)<400)return;if(e.target.closest('.grab')){setDetent(s.dataset.d==='full'?'half':s.dataset.d==='half'?'full':'half');return}
+    if(s.dataset.d==='peek'&&!e.target.closest('a,button,input,select,textarea,summary,label'))setDetent('half')});
+  s.addEventListener('scroll',()=>{if(s.dataset.d==='half'&&s.scrollTop>40&&!s.classList.contains('drag'))setDetent('full')},{passive:true})}
 /* drag a sheet down by its handle or header to dismiss; it follows the finger, then springs open or away */
-for(const s of document.querySelectorAll('.sheet')){let y0=null,dy=0,pts=[];
+for(const s of document.querySelectorAll('.sheet')){let y0=null,dy=0,raw=0,pts=[];
   s.addEventListener('pointerdown',e=>{if(!s.classList.contains('open')||(e.pointerType==='mouse'&&e.button)||!e.target.closest('.grab,.sh')||e.target.closest('a,button,input,select,textarea'))return;
-    y0=e.clientY;dy=0;pts=[[e.timeStamp,e.clientY]];s.setPointerCapture(e.pointerId);s.classList.add('drag')});
-  s.addEventListener('pointermove',e=>{if(y0==null)return;const d=e.clientY-y0;dy=d>0?d:-Math.sqrt(-d)*2.5;
+    y0=e.clientY;dy=0;raw=0;pts=[[e.timeStamp,e.clientY]];s.setPointerCapture(e.pointerId);s.classList.add('drag')});
+  s.addEventListener('pointermove',e=>{if(y0==null)return;const d=e.clientY-y0;raw=d;dy=d>0?d:-Math.sqrt(-d)*2.5;
     s.style.transform='translateY('+dy+'px)';pts.push([e.timeStamp,e.clientY]);if(pts.length>6)pts.shift()});
   const end=()=>{if(y0==null)return;y0=null;s.classList.remove('drag');s.style.transform='';
     const a=pts[0],b=pts[pts.length-1],v=b&&a&&b[0]>a[0]?(b[1]-a[1])/(b[0]-a[0]):0;
+    if(s.id==='info'){if(Math.abs(raw)>8)s._dragT=Date.now();if(raw<-40||(v<-.4&&raw<-15))stepDetent(1);else if(raw>80||(v>.5&&raw>20))stepDetent(-1);return}
     if(dy>110||(v>.5&&dy>20)){const c=s.querySelector('[data-close]');if(c)c.click();else closeSheets()}};
   s.addEventListener('pointerup',end);s.addEventListener('pointercancel',end)}
 $('layersBtn').addEventListener('click',()=>{if($('layers').classList.contains('open'))closeSheets();else{openSheet('layers');listAreas()}});
