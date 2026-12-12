@@ -1,0 +1,13 @@
+{
+  "name": "personal-parcel-phoenix",
+  "private": true,
+  "description": "Dev tools only. The app itself has no build step: GitHub Pages serves index.html and js/ as they are.",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "check": "node tools/check.mjs",
+    "test": "node tools/check.mjs && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

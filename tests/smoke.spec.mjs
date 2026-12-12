@@ -1,0 +1,66 @@
+// Smoke tests: the main flows still work end to end against the live county and city map services.
+import {test, expect} from '@playwright/test';
+
+// Errors that are about the test setup, not the app: the USGS elevation service blocks fetch from localhost (the app falls back to JSONP).
+const IGNORE = [/elevation\.nationalmap\.gov/, /Failed to load resource/];
+
+// Fail a test if the page throws or logs an error that isn't on the ignore list.
+test.beforeEach(async ({page}, info) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !IGNORE.some(r => r.test(m.text()))) errors.push('console: ' + m.text()); });
+  info.errors = errors;
+});
+test.afterEach(async ({}, info) => { expect(info.errors, 'errors on the page').toEqual([]); });
+
+const sheet = page => page.locator('#info');
+
+test('loads every script and draws parcels', async ({page}) => {
+  await page.goto('/');
+  await expect(page.locator('#vnum')).toHaveText(/^\d{4}-\d{2}-\d{2}[a-z]?$/);
+  // start.js is last in the load list, so a defined openCheck (checklist.js) and a map mean the chain ran.
+  await page.waitForFunction(() => typeof map !== 'undefined' && typeof openCheck === 'function' && typeof taxAreaAt === 'function');
+  await page.evaluate(() => map.setView([33.5152, -112.079], 17));
+  await page.waitForFunction(() => parcelLines.size > 50, null, {timeout: 60000});
+});
+
+test('?apn= opens the parcel sheet with a tax estimate that matches the Treasurer', async ({page}) => {
+  await page.goto('/?apn=16227012A');   // 318 W Georgia Ave: the Treasurer's 2026 bill is $1,366.04
+  await expect(sheet(page).locator('h2, [role=heading]').first()).toContainText('318 W GEORGIA AVE');
+  await expect(page.locator('#phxZ')).toContainText('R1-10', {timeout: 45000});
+  await expect(page.locator('#taxZ')).toContainText('2026: about $1,366', {timeout: 45000});
+  await expect(page.locator('#taxZ')).toContainText('Tax area 381300');
+});
+
+test('homeowner credit applies to an owner-occupied home', async ({page}) => {
+  await page.goto('/?apn=17325832A');   // Scottsdale, class 3: the Treasurer's 2026 bill is $1,773.34
+  await expect(page.locator('#taxZ')).toContainText('2026: about $1,773', {timeout: 45000});
+  await expect(page.locator('#taxZ')).toContainText('homeowner credit');
+});
+
+test('address search opens the parcel', async ({page}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => typeof map !== 'undefined');
+  await page.fill('#q', '318 W Georgia Ave');
+  await page.press('#q', 'Enter');
+  await expect(sheet(page)).toContainText('162-27-012A', {timeout: 45000});
+});
+
+test('lot finder returns matches in a neighborhood', async ({page}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => typeof map !== 'undefined' && typeof findLots === 'function');
+  await page.evaluate(() => map.setView([33.5125, -112.0795], 17));
+  await page.click('#findBtn');
+  await page.selectOption('#fUnder', 'small');
+  await page.click('#fGo');
+  await expect(page.locator('#fOut')).toContainText(/\d+ lots? match/, {timeout: 90000});
+  await expect(page.locator('#fList .sale').first()).toContainText('% of lot');
+});
+
+test('tax table: every tax area has three positive rates and a 6-digit code', async ({page}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => typeof TAX_AREAS !== 'undefined');
+  const bad = await page.evaluate(() => Object.entries(TAX_AREAS)
+    .filter(([k, [code, p, r, s]]) => !/^\d+\|[A-Z]/.test(k) || !/^\d{6}$/.test(code) || !(p > 0 && r > 0 && r <= p && s >= 0)).map(([k]) => k));
+  expect(bad).toEqual([]);
+});

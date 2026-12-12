@@ -155,15 +155,19 @@ js/start.js                        opens a shared parcel link (?apn=); runs last
 sw.js                              offline support (service worker): keeps the app, map tiles and saved parcels
 data/shape/*.json                  Phoenix address -> SHAPE PHX page lookup (one file per street-name prefix)
 tools/build-shape-index.ps1        rebuilds data/shape/ from the SHAPE PHX sitemap
+tools/serve.mjs, check.mjs         local web server; quick checks before a push (Node.js, development only)
+tests/                             smoke tests in a real browser (Playwright, development only)
+package.json                       the npm commands above; the app itself has no build step
 .github/workflows/shape-index.yml  runs that script every Monday and commits any changes
 docs/images/                       screenshots for this README
 ```
 
 ### Making changes
 
-1. Edit the files in `js/` (or `index.html` for the page and styles), then open the app through a local web server (a plain file won't load city data).
+1. Edit the files in `js/` (or `index.html` for the page and styles), then open the app through a local web server (a plain file won't load city data): `npm run serve`, then http://localhost:8766/.
 2. Bump the version in `<span id="vnum">…</span>` in `index.html`, for example `2026-12-09c` → `2026-12-10a`. Phones compare this value to decide whether to reload, so it has to sort higher than the old one. The code files are loaded with this version in their address, so a phone never mixes old and new files.
-3. Commit and push to `main`. GitHub Pages publishes within a few minutes.
+3. Run `npm test`. It needs Node.js, plus `npm install` and `npx playwright install chromium` once. It checks that every script parses and that the two file lists agree. Then it runs smoke tests in a real browser: the map loads, `?apn=` opens a parcel, the tax estimate matches two known Treasurer bills, and address search and the lot finder work. The smoke tests use the live county and city services, so a failure can mean a service is down. `npm run check` runs only the quick part.
+4. Commit and push to `main`. GitHub Pages publishes within a few minutes.
 
 The code files run in the order listed at the bottom of `index.html` and share one set of names, with no imports. At load time a file can only use what earlier files define; inside functions and event handlers it can use anything. A new file goes in that list and in the matching list at the top of `sw.js`, so it works offline.
 
