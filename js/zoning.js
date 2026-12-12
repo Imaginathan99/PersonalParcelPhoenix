@@ -198,12 +198,26 @@ function aduExclusion(ov){const list=ov||[];
   if(mil)return {no:1,txt:'Inside the '+mil.name+'. State ADU rights don'+"'"+'t apply in the statutory vicinity of a military airport ('+ARS(28,'08461')+'); the city'+"'"+'s own rules decide.'};
   if(air)return {check:1,txt:'In the '+esc(air.name)+'. State ADU rights don'+"'"+'t apply near an airport where noise is over 65 dB ('+ARS(9,'00461-18')+' G); check the noise contour with the city.'};
   return null}
+// The district's minimum lot area, and how many lots a lot's area allows under it (and under density, where the city counts gross acres).
+const minLotSf=std=>std.lotSf||(std.sf&&std.perUnit)||null;
+const lotsByArea=(std,lotSf)=>{const minA=minLotSf(std);
+  return Math.min(minA?Math.floor(lotSf/minA+1e-9):Infinity,std.gross&&std.dens?Math.floor(std.dens*lotSf/43560+1e-9):Infinity)};
+// The district standards for a zoning name, from the city that drew it ('Assessor' = the Assessor's field: use the parcel's jurisdiction).
+function stdFor(z,a){if(!z||!z.raw)return null;
+  const J=String(a.JURISDICTION||'').toUpperCase(),ck=z.city==='Assessor'?Object.keys(CITY_ZONE).find(k=>J.includes(k)):Object.keys(CITY_ZONE).find(k=>CITY_ZONE[k].city===z.city);
+  if(ck){const C=CITY_ZONE[ck],key=keyIn(C.std,z.raw);return key?C.std[key]:null}
+  if(z.city==='Phoenix'||/PHOENIX/.test(J)){const key=zoneKey(z.raw);return key?PHX_STD[key]:null}
+  return null}
+// Living area as a share of the lot. Under this, the house is small for the lot.
+const SMALL_HOUSE=.15;
+const livingSf=a=>parseFloat(String(a.LIVING_SPACE||'').replace(/[^0-9.]/g,''))||0;
+const houseShare=a=>{const l=livingSf(a),s=+a.LAND_SIZE||0;return l>0&&s>0?l/s:null};
 function splitTxt(std,a,plan){
   const lotSf=+a.LAND_SIZE||0,n=v=>Math.round(v).toLocaleString('en-US');if(!lotSf)return null;
   const fr=plan&&plan.lines.find(l=>l.role==='front'),front=fr?fr.len/.3048:null;
-  const minA=std.lotSf||(std.sf&&std.perUnit)||null,minW=std.lotW||null;
-  const byA=minA?Math.floor(lotSf/minA+1e-9):Infinity,byW=minW&&front?Math.floor(front/minW+1e-6):Infinity,byD=std.gross&&std.dens?Math.floor(std.dens*lotSf/43560+1e-9):Infinity;
-  const k=Math.min(byA,byW,byD);if(!isFinite(k))return null;
+  const minA=minLotSf(std),minW=std.lotW||null;
+  const byW=minW&&front?Math.floor(front/minW+1e-6):Infinity,byD=std.gross&&std.dens?Math.floor(std.dens*lotSf/43560+1e-9):Infinity;
+  const k=Math.min(lotsByArea(std,lotSf),byW);if(!isFinite(k))return null;
   const why=[minA&&n(lotSf)+' sf ÷ '+n(minA)+' sf minimum',minW&&front&&n(front)+' ft of frontage ÷ '+minW+' ft minimum width',isFinite(byD)&&std.dens+' homes per acre'].filter(Boolean).join(' · ');
   const deep=std.lotD&&front?lotSf/front:null;
   if(k<2)return 'Not under the standard minimums<br><span class="m">'+why+'</span>';
@@ -229,6 +243,9 @@ function buildHTML(s){const {z,plan,a}=s,std=z&&z.std;if(!std||std.comm)return '
   if(std.sf){const sz=liv>0?Math.min(1000,Math.floor(liv*.75)):null;
     h+=row('ADU (state law)',(ex?ex.txt+'<br>':'')+(ex&&ex.no?'':'The city must allow an ADU of at least '+(sz?n(sz)+' sf (75% of the '+n(liv)+' sf house, capped at 1,000)':'75% of the house or 1,000 sf, whichever is less')+
       '. Side and rear ADU setbacks can'+"'"+'t exceed 5 ft. The city can'+"'"+'t require extra parking, matching design or a relationship between the occupants, and both units may be rented long-term. Not on a utility easement without the utility'+"'"+'s written consent.'))}
+  const share=houseShare(a);
+  if(std.sf&&share!=null)h+=row('House vs. lot',n(liv)+' sf of living area on a '+n(lotSf)+' sf lot ('+Math.round(share*100)+'%)'+
+    (share<SMALL_HOUSE?'<br><span class="m">Small for the lot (under '+SMALL_HOUSE*100+'%): room for an addition, ADUs or a split. The lot finder can search for these.</span>':''));
   const sp=splitTxt(std,a,plan);if(sp)h+=row('Lot split',sp);
   return h+'</dl><div class="sub">A first look from '+esc(std.city)+'’s district standards and '+ARS(9,'00461-18')+'. Overlays, HOA rules, easements, fire access and the building code can lower these.</div>'}
 

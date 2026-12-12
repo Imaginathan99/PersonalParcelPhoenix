@@ -1,7 +1,7 @@
 /* Lot finder. */
 /* ---------- lot finder: filter the parcels on screen by use, size, zoning, owner, mailing address and time since the last deed ---------- */
 // Vacant = Assessor use code 00xx (the first two digits are the property type, per the Assessor's glossary; 99.7% of 00xx parcels are legal class 2.R and none has living space).
-const F_FIELDS='APN,APN_DASH,OWNER_NAME,MAIL_ADDR1,MAIL_CITY,MAIL_STATE,MAIL_ZIP,MAIL_CNTRY,PHYSICAL_ADDRESS,PHYSICAL_STREET_NUM,PHYSICAL_STREET_NAME,PHYSICAL_ZIP,LAND_SIZE,PUC,DEED_DATE,CITY_ZONING,JURISDICTION,LATITUDE,LONGITUDE,FLOOR';
+const F_FIELDS='APN,APN_DASH,OWNER_NAME,MAIL_ADDR1,MAIL_CITY,MAIL_STATE,MAIL_ZIP,MAIL_CNTRY,PHYSICAL_ADDRESS,PHYSICAL_STREET_NUM,PHYSICAL_STREET_NAME,PHYSICAL_ZIP,LAND_SIZE,LIVING_SPACE,PUC,DEED_DATE,CITY_ZONING,JURISDICTION,LATITUDE,LONGITUDE,FLOOR';
 const F_MAX=3000,F_PAGE=1000;
 const OWN_GOV=/\b(CITY OF|TOWN OF|STATE OF|COUNTY|UNITED STATES|USA|U S A|SCHOOL DIST(RICT)?|FLOOD CONTROL|SALT RIVER (PROJECT|VALLEY)|HOUSING AUTHORITY|BOARD OF REGENTS|STATE LAND|DEPT|DEPARTMENT|INDIAN COMMUNITY|BUREAU)\b/;
 const OWN_CO=/\b(LLC|L L C|INC|CORP|CORPORATION|COMPANY|CO|LP|LLP|LTD|LLLP|PARTNERSHIP|PARTNERS|HOLDINGS?|PROPERTIES|INVESTMENTS?|VENTURES|GROUP|ENTERPRISES|ASSOCIATION|ASSN|HOA|BANK|FUND|REIT|CHURCH|BISHOP|LDS|DIOCESE|PARISH|TEMPLE|CONGREGATION|MINISTRIES|FOUNDATION|SCHOOL|ACADEMY|UNIVERSITY|COLLEGE|HOSPITAL|CLUB|HUMANITY|MISSION|IGLESIA|CENTRO|CRISTIAN[OA]|HOSPITALITY|DBA|MOTEL|HOTEL|BK|NATL|AUTHORITY|DISTRICT|SERVICES?|SOCIETY|COUNCIL|CENTER|INSTITUTE|PROJECT|PARTNERSHIP|ESTATES|LAND|FARMS?|RANCH|ACQUISITIONS?|MANAGEMENT|RESIDENTIAL|COMMERCIAL|PLAZA|APARTMENTS|DEVELOPMENT|HOMES|BUILDERS|REALTY|CAPITAL|EQUITIES)\b/;
@@ -36,17 +36,23 @@ async function findLots(){if(fBusy)return;
     const feats=await arcAll(PARCELS+'/query',{where,geometry:env(b),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:F_FIELDS,
         returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID'},F_MAX,F_PAGE);
     const capped=feats.length>=F_MAX;
-    const own=$('fOwn').value,mail=$('fMail').value,zq=$('fZone').value.split(/[,;]/).map(zNorm).filter(Boolean);
+    const own=$('fOwn').value,mail=$('fMail').value,under=$('fUnder').value,zq=$('fZone').value.split(/[,;]/).map(zNorm).filter(Boolean);
     let list=feats.filter(f=>{const a=f.attributes;
       if(own&&ownType(a.OWNER_NAME)!==own)return false;
       if(mail==='out'&&!outOfState(a))return false;if(mail==='away'&&!absentee(a))return false;return true});
     // Zoning: look it up from the city maps when asked for, or when the list is short enough to show it.
     let zfail=[];
-    if(zq.length||list.length<=400){out.textContent='Matching zoning from the city maps…';
+    // A small house only needs the Assessor's numbers, so drop the rest before the zoning lookup.
+    if(under==='small')list=list.filter(f=>{const s=houseShare(f.attributes);return s!=null&&s<SMALL_HOUSE});
+    if(zq.length||list.length<=400||under==='split'||under==='either'){out.textContent='Matching zoning from the city maps…';
       const {zones,failed}=await zonesInView(b);zfail=failed;
       list.forEach(f=>{const a=f.attributes,c=centerOf(f),z=c&&zones.find(z=>pip(c,z.rings));
-        const asr=String(a.CITY_ZONING||'').trim();f.zone=z?{city:z.city,raw:z.raw}:asr&&!/CONTACT/i.test(asr)?{city:'Assessor',raw:asr}:null});
+        const asr=String(a.CITY_ZONING||'').trim();f.zone=z?{city:z.city,raw:z.raw}:asr&&!/CONTACT/i.test(asr)?{city:'Assessor',raw:asr}:null;
+        // Lots the area allows, for single-family districts with a table (planned developments have their own rules).
+        const std=stdFor(f.zone,a);f.lots=std&&std.sf&&!/\b(PAD|PCD|PUD|PD)\b/i.test(f.zone.raw)&&+a.LAND_SIZE?lotsByArea(std,+a.LAND_SIZE):null;if(!isFinite(f.lots))f.lots=null});
       if(zq.length)list=list.filter(f=>f.zone&&zq.some(q=>zNorm(f.zone.raw).startsWith(q)))}
+    if(under==='split')list=list.filter(f=>f.lots>=2);
+    if(under==='either')list=list.filter(f=>{const s=houseShare(f.attributes);return f.lots>=2||(s!=null&&s<SMALL_HOUSE)});
     // One row per parcel; stacked condo floors share a footprint, so keep the ground floor.
     const seen=new Set();list=list.filter(f=>{const k=f.attributes.APN;if(seen.has(k))return false;seen.add(k);return true});
     list.sort((x,y)=>(+y.attributes.LAND_SIZE||0)-(+x.attributes.LAND_SIZE||0));
@@ -65,6 +71,7 @@ function fRow(f){const a=f.attributes,y=yrsSince(a.DEED_DATE),ot=ownType(a.OWNER
   return '<b>'+esc(String(a.PHYSICAL_ADDRESS||'No site address').replace(/\s+/g,' '))+'</b> <span class="m">· '+esc(a.APN_DASH||a.APN)+'</span><br>'+
     (a.LAND_SIZE?Math.round(a.LAND_SIZE).toLocaleString('en-US')+' sf · '+(a.LAND_SIZE/43560).toFixed(2)+' ac':'Size not listed')+
     (f.zone?' · '+esc(f.zone.raw)+(f.zone.city==='Assessor'?' (Assessor)':''):'')+(String(a.PUC||'').startsWith('00')?' · vacant':'')+
+    (houseShare(a)!=null?' · house '+Math.round(livingSf(a)).toLocaleString('en-US')+' sf ('+Math.round(houseShare(a)*100)+'% of lot)':'')+(f.lots>=2?' · '+f.lots+' lots by area':'')+
     '<br><span class="m">'+esc(a.OWNER_NAME||'Owner not listed')+(ot?' · '+OWN_LBL[ot].toLowerCase():'')+(outOfState(a)?' · mails to '+esc(a.MAIL_STATE||a.MAIL_CNTRY):'')+(y!=null?' · deed '+(y<1?'this year':Math.floor(y)+' yr ago'):'')+'</span>'}
 async function fOpen(i){const f=fRes&&fRes.list[i];if(!f)return;
   try{const d=await arc(PARCELS+'/query',{where:"APN = '"+String(f.attributes.APN).replace(/'/g,"''")+"'",outFields:'*',returnGeometry:true,outSR:4326,geometryPrecision:6});
@@ -78,9 +85,9 @@ $('fSel').addEventListener('click',()=>{if(!fRes||!fRes.list.length){toast('Sear
   L0.forEach(f=>picked.push({key:f.attributes.APN,f,rings:ringsToLatLngs(f.geometry)}));drawPicked();
   toast((fRes.list.length>400?'First 400 of '+fRes.list.length+' lots':L0.length+' lots')+' selected. Tap Owners for a mailing list.',4500)});
 $('fCSV').addEventListener('click',()=>{if(!fRes||!fRes.list.length){toast('Search first');return}
-  const head=['APN','Site address','Lot size (sf)','Acres','Zoning','Zoning source','Use code','Vacant','Owner','Owner type','Mail address','Mail city','Mail state','Mail ZIP','Out of state','Mail differs from site','Last deed','Latitude','Longitude'];
+  const head=['APN','Site address','Lot size (sf)','Acres','Zoning','Zoning source','Use code','Vacant','Living area (sf)','Living area / lot','Lots by area','Owner','Owner type','Mail address','Mail city','Mail state','Mail ZIP','Out of state','Mail differs from site','Last deed','Latitude','Longitude'];
   const rows=fRes.list.map(f=>{const a=f.attributes,c=centerOf(f);return [a.APN_DASH||a.APN,String(a.PHYSICAL_ADDRESS||'').replace(/\s+/g,' ').trim(),a.LAND_SIZE?Math.round(a.LAND_SIZE):'',a.LAND_SIZE?(a.LAND_SIZE/43560).toFixed(3):'',
-    f.zone?f.zone.raw:'',f.zone?f.zone.city:'',a.PUC,String(a.PUC||'').startsWith('00')?'yes':'',a.OWNER_NAME,OWN_LBL[ownType(a.OWNER_NAME)]||'',a.MAIL_ADDR1,a.MAIL_CITY,a.MAIL_STATE,a.MAIL_ZIP,
+    f.zone?f.zone.raw:'',f.zone?f.zone.city:'',a.PUC,String(a.PUC||'').startsWith('00')?'yes':'',livingSf(a)||'',houseShare(a)!=null?houseShare(a).toFixed(3):'',f.lots!=null?f.lots:'',a.OWNER_NAME,OWN_LBL[ownType(a.OWNER_NAME)]||'',a.MAIL_ADDR1,a.MAIL_CITY,a.MAIL_STATE,a.MAIL_ZIP,
     outOfState(a)?'yes':'',absentee(a)?'yes':'',a.DEED_DATE?localISO(new Date(a.DEED_DATE)):'',c?c[0].toFixed(6):'',c?c[1].toFixed(6):'']});
   const csv=[head,...rows].map(r=>r.map(csvQ).join(',')).join('\r\n')+'\r\n';
   offerFile(new Blob(['﻿'+csv],{type:'text/csv'}),'lots-'+localISO(new Date())+'.csv',$('fOut'))});

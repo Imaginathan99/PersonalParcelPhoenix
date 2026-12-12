@@ -253,6 +253,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="opt"><label for="fOwn">Owner<small>Judged from the owner's name</small></label><select id="fOwn"><option value="">Any</option><option value="person">Person</option><option value="trust">Trust</option><option value="co">Company or organization</option><option value="gov">Government</option></select></div>
   <div class="opt"><label for="fMail">Mailing address<small>Different = tax bills go somewhere other than the lot</small></label><select id="fMail"><option value="">Any</option><option value="out">Out of state</option><option value="away">Different from the lot</option></select></div>
   <div class="opt"><label for="fYrs">Owned at least<small>Since the last recorded deed</small></label><select id="fYrs"><option value="0">Any</option><option value="5">5 years</option><option value="10">10 years</option><option value="20">20 years</option><option value="30">30 years</option></select></div>
+  <div class="opt"><label for="fUnder">Underused<small>Small house = living area under 15% of the lot. Split = lot area against single-family district minimums; the parcel sheet also checks frontage</small></label><select id="fUnder"><option value="">Any</option><option value="small">Small house for the lot</option><option value="split">Big enough to split (by area)</option><option value="either">Either</option></select></div>
   <div class="row"><button class="btn" id="fGo" style="border-color:var(--acc)">Search this view</button><button class="btn" id="fSel">Select all</button><button class="btn" id="fCSV">CSV</button><button class="btn" id="fClear">Clear</button></div>
   <div id="fOut" class="sub" aria-live="polite"></div>
   <div id="fList"></div>
@@ -334,7 +335,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11l</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11m</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
