@@ -301,7 +301,7 @@ ul.ck b{color:#ff8a65;font-weight:600}
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11g</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11h</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -336,19 +336,23 @@ const env=b=>JSON.stringify({xmin:b.getWest(),ymin:b.getSouth(),xmax:b.getEast()
 
 /* ---------- map ---------- */
 const start=store.get('view',{c:[33.4484,-112.074],z:12});
-const map=L.map('map',{zoomControl:false,maxZoom:22,attributionControl:true}).setView(start.c,start.z);
+// No tile fade: imagery shows the moment it arrives, instead of lines sitting over gray while tiles fade in.
+const map=L.map('map',{zoomControl:false,maxZoom:22,attributionControl:true,fadeAnimation:false}).setView(start.c,start.z);
 $('boot').remove();
 if(location.protocol!=='https:'||window.self!==window.top)setTimeout(()=>toast('Opened as '+(location.protocol==='https:'?'an embedded preview':'a local file')+'. Data and GPS only work at an https web address in Safari.',8000),600);
 map.attributionControl.setPrefix(false);
 map.on('moveend',()=>store.set('view',{c:[map.getCenter().lat,map.getCenter().lng],z:map.getZoom()}));
 
-let aerial;
+let aerial,staleAerials=[];
 function setAerial(yr){
-  if(aerial)map.removeLayer(aerial);
-  aerial=L.tileLayer(MCA+'/Imagery/Aerials'+yr+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:21,attribution:'Imagery © Maricopa County Assessor'+"'"+'s Office',zIndex:1});
+  if(aerial)staleAerials.push(aerial);
+  const t=aerial=L.tileLayer(MCA+'/Imagery/Aerials'+yr+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:21,keepBuffer:4,attribution:'Imagery © Maricopa County Assessor'+"'"+'s Office',zIndex:1});
   // If the deepest tile level is missing, drop one level and redraw (once).
-  let downgraded=false;aerial.on('tileerror',()=>{if(!downgraded&&map.getZoom()>=21){downgraded=true;aerial.options.maxNativeZoom=20;aerial.redraw()}});
-  aerial.addTo(map);store.set('yr',yr)}
+  let downgraded=false;t.on('tileerror',()=>{if(!downgraded&&map.getZoom()>=21){downgraded=true;t.options.maxNativeZoom=20;t.redraw()}});
+  // Keep the previous year underneath until the new one has drawn, so the map never goes blank under the lines.
+  const drop=()=>{if(t===aerial)staleAerials.splice(0).forEach(l=>map.removeLayer(l))};
+  t.once('load',drop);setTimeout(drop,10000);
+  t.addTo(map);store.set('yr',yr)}
 setAerial(store.get('yr','2026'));$('yr').value=store.get('yr','2026');
 
 const refLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:19,opacity:.9,zIndex:5,attribution:'Labels © Esri'});
@@ -357,33 +361,42 @@ const labelLayer=L.tileLayer(MCA+'/ParcelLabel/MapServer/tile/{z}/{y}/{x}',{maxZ
 /* Dynamic ArcGIS export image (used for Phoenix zoning, and parcels if vector loading fails) */
 // Server-drawn images sit in their own pane under the vector lines, so an opaque one (slope) can't hide lot lines or overlays.
 const imgPane=()=>{if(!map.getPane('imgs')){const p=map.createPane('imgs');p.style.zIndex=350;p.style.pointerEvents='none'}return 'imgs'};
+// Each layer has a fixed stacking order (z): slope at the bottom, then filled areas, then lines, so two layers
+// don't trade places depending on which picture happened to load last.
 const ExportLayer=L.Layer.extend({
-  initialize(url,layers,opts){this.url=url;this.layers=layers;this.o=Object.assign({opacity:1,minZoom:0},opts)},
+  initialize(url,layers,opts){this.url=url;this.layers=layers;this.o=Object.assign({opacity:1,minZoom:0,z:5},opts)},
   onAdd(m){this.m=m;m.on('moveend',this.refresh,this);this.refresh()},
-  onRemove(m){m.off('moveend',this.refresh,this);if(this.img)m.removeLayer(this.img);this.img=null},
-  refresh(){const m=this.m;if(!m)return;
+  onRemove(m){m.off('moveend',this.refresh,this);this.seq=(this.seq||0)+1;this.m=null;if(this.img)m.removeLayer(this.img);this.img=null},
+  refresh(){const m=this.m;if(!m)return;const id=this.seq=(this.seq||0)+1;
     if(m.getZoom()<this.o.minZoom||(this.o.box&&!m.getBounds().intersects(this.o.box))){if(this.img){m.removeLayer(this.img);this.img=null}return}
     const b=m.getBounds(),sz=m.getSize(),r=Math.min(window.devicePixelRatio||1,2);
     const sw=L.CRS.EPSG3857.project(b.getSouthWest()),ne=L.CRS.EPSG3857.project(b.getNorthEast());
     const p=new URLSearchParams({bbox:[sw.x,sw.y,ne.x,ne.y].join(','),bboxSR:3857,imageSR:3857,size:Math.round(sz.x*r)+','+Math.round(sz.y*r),dpi:Math.round(96*r),format:'png32',transparent:true,layers:'show:'+this.layers,f:'image'});
     if(this.o.rule){p.delete('layers');p.delete('dpi');p.set('renderingRule',JSON.stringify({rasterFunction:this.o.rule}));p.set('format','png')}
-    const url=this.url+(this.o.rule?'/exportImage?':'/export?')+p,next=L.imageOverlay(url,b,{opacity:this.o.opacity,zIndex:4,interactive:false,pane:imgPane()});
-    next.once('load',()=>{if(this.img&&this.img!==next)m.removeLayer(this.img);this.img=next});next.addTo(m)}
+    const url=this.url+(this.o.rule?'/exportImage?':'/export?')+p,el=new Image();
+    // Load and decode the picture off screen, then swap it in whole in one step: no half-drawn picture over the old one
+    // (which looks darker where the two see-through images overlap), and a late answer, a failed one, or one that
+    // arrives after the layer was switched off is dropped.
+    el.onload=()=>(el.decode?el.decode():Promise.resolve()).catch(()=>{}).then(()=>{
+      if(id!==this.seq||this.m!==m)return;
+      const next=L.imageOverlay(el,b,{opacity:this.o.opacity,zIndex:this.o.z,interactive:false,pane:imgPane()}).addTo(m);
+      if(this.img)m.removeLayer(this.img);this.img=next});
+    el.src=url}
 });
-const zoningLayer=new ExportLayer(PHX_PLAN,'9',{opacity:.5,minZoom:12});
-const parcelImg=new ExportLayer(MCA+'/Parcels/MapServer','0',{minZoom:16});
+const zoningLayer=new ExportLayer(PHX_PLAN,'9',{opacity:.5,minZoom:12,z:3});
+const parcelImg=new ExportLayer(MCA+'/Parcels/MapServer','0',{minZoom:16,z:9});
 /* Flood zones, utilities, easements and contours: drawn by each agency's server */
 const FEMA='https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer';
 const bx=b=>L.latLngBounds([b[1],b[0]],[b[3],b[2]]);
 const floodLayer=new ExportLayer(FEMA,'28',{opacity:.5,minZoom:12});
 const utilLayers=[
-  new ExportLayer('https://gis.chandleraz.gov/appsanonymous/rest/services/EM/PubWorksUtilities/MapServer','25,19,15,8,31',{minZoom:16,box:bx([-112.00,33.19,-111.66,33.37])}),
-  new ExportLayer('https://gis.peoriaaz.gov/arcgis/rest/services/UT/wmUtilitiesV2/MapServer','27,51,76',{minZoom:16,box:bx([-112.47,33.55,-112.13,34.02])}),
-  new ExportLayer('https://gis.mesaaz.gov/mesaaz/rest/services/Water/Hydrants/MapServer','0',{minZoom:16,box:bx([-111.92,33.26,-111.55,33.53])})];
+  new ExportLayer('https://gis.chandleraz.gov/appsanonymous/rest/services/EM/PubWorksUtilities/MapServer','25,19,15,8,31',{minZoom:16,z:8,box:bx([-112.00,33.19,-111.66,33.37])}),
+  new ExportLayer('https://gis.peoriaaz.gov/arcgis/rest/services/UT/wmUtilitiesV2/MapServer','27,51,76',{minZoom:16,z:8,box:bx([-112.47,33.55,-112.13,34.02])}),
+  new ExportLayer('https://gis.mesaaz.gov/mesaaz/rest/services/Water/Hydrants/MapServer','0',{minZoom:16,z:8,box:bx([-111.92,33.26,-111.55,33.53])})];
 const utilGroup=L.layerGroup(utilLayers);
-const easeLayer=new ExportLayer('https://gis.peoriaaz.gov/arcgis/rest/services/UT/wmUtilitiesV2/MapServer','67,65',{opacity:.85,minZoom:15,box:bx([-112.47,33.55,-112.13,34.02])});
+const easeLayer=new ExportLayer('https://gis.peoriaaz.gov/arcgis/rest/services/UT/wmUtilitiesV2/MapServer','67,65',{opacity:.85,minZoom:15,z:7,box:bx([-112.47,33.55,-112.13,34.02])});
 const CONTOURS='https://gis.maricopa.gov/arcgis/rest/services/GIO/Countywide10FootContour/MapServer';
-const contourLayer=new ExportLayer(CONTOURS,'1,2',{opacity:.9,minZoom:15});
+const contourLayer=new ExportLayer(CONTOURS,'1,2',{opacity:.9,minZoom:15,z:6});
 const USA_STRUCT='https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0';
 const featsIn=(url,envJSON,sr,fields)=>arc(url+'/query',{geometry:envJSON,geometryType:'esriGeometryEnvelope',inSR:sr,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:true,outSR:sr,resultRecordCount:2000}).then(d=>d.features||[]);
 
@@ -392,10 +405,10 @@ const parcelGroup=L.layerGroup();let parcelReq=0,parcelVectorOK=true;
 const ringsToLatLngs=g=>(g&&g.rings||[]).map(r=>r.map(p=>[p[1],p[0]]));
 async function loadParcels(){
   if(!map.hasLayer(parcelGroup))return;
-  parcelGroup.clearLayers();if(map.getZoom()<17){if(map.getZoom()>=16&&!map.hasLayer(parcelImg))parcelImg.addTo(map);else if(map.getZoom()<16&&map.hasLayer(parcelImg))map.removeLayer(parcelImg);return}
-  if(!parcelVectorOK){if(!map.hasLayer(parcelImg))parcelImg.addTo(map);return}
-  if(map.hasLayer(parcelImg))map.removeLayer(parcelImg);
   const id=++parcelReq;
+  if(map.getZoom()<17){parcelGroup.clearLayers();if(map.getZoom()>=16&&!map.hasLayer(parcelImg))parcelImg.addTo(map);else if(map.getZoom()<16&&map.hasLayer(parcelImg))map.removeLayer(parcelImg);return}
+  if(!parcelVectorOK){parcelGroup.clearLayers();if(!map.hasLayer(parcelImg))parcelImg.addTo(map);return}
+  // The old lines (or the zoom-16 picture) stay up until the new lines are ready, so they don't blink off on every move.
   // The Assessor returns at most 1,000 parcels per request; page through up to 3,000 so a phone screen at zoom 17 fills in.
   const q={geometry:env(map.getBounds()),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'OBJECTID',returnGeometry:true,outSR:4326,geometryPrecision:6,orderByFields:'OBJECTID',resultRecordCount:1000};
   try{const d=await arc(PARCELS+'/query',{...q,resultOffset:0});
@@ -404,9 +417,11 @@ async function loadParcels(){
     if(more){const rest=await Promise.all([1000,2000].map(o=>arc(PARCELS+'/query',{...q,resultOffset:o}).catch(()=>({}))));
       if(id!==parcelReq)return;
       rest.forEach(r=>{feats=feats.concat(r.features||[])});more=!!(rest[1]&&rest[1].exceededTransferLimit)}
+    parcelGroup.clearLayers();
     feats.forEach(f=>L.polygon(ringsToLatLngs(f.geometry),{color:'#ffd23f',weight:1.4,fill:false,interactive:false}).addTo(parcelGroup));
+    if(map.hasLayer(parcelImg))map.removeLayer(parcelImg);
     if(more)toast('Showing the first '+feats.length.toLocaleString('en-US')+' parcels. Zoom in for the rest.')}
-  catch(e){parcelVectorOK=false;loadParcels()}}
+  catch(e){if(id!==parcelReq)return;parcelVectorOK=false;loadParcels()}}
 
 /* ---------- permits & cases: sources by city ---------- */
 const PAL=['#ff5c5c','#4fc3f7','#ffb74d','#81c784','#ce93d8','#f06292','#aed581','#90a4ae'];const typeColor={};
@@ -540,10 +555,11 @@ async function gather(sources,b,days,lim){
 
 const permitGroup=L.layerGroup();let permitReq=0;
 async function loadPermits(){
-  if(!map.hasLayer(permitGroup))return;permitGroup.clearLayers();
-  if(map.getZoom()<15){renderLegend();return}
-  const id=++permitReq;const b=map.getBounds();
+  if(!map.hasLayer(permitGroup))return;const id=++permitReq;
+  if(map.getZoom()<15){permitGroup.clearLayers();renderLegend();return}
+  const b=map.getBounds();
   const {items,failed,asked}=await gather(PERMIT_SOURCES,b,+$('days').value,500);if(id!==permitReq)return;
+  permitGroup.clearLayers();
   items.forEach(p=>{if(!p.pt)return;
     L.circleMarker(p.pt,{radius:7,color:'#111',weight:1.5,fillColor:catOf(p)[1],fillOpacity:.95}).bindPopup(permitHTML(p),{maxWidth:280}).addTo(permitGroup)});
   renderLegend(items,asked);
@@ -556,13 +572,14 @@ function renderLegend(items,asked){const L2=$('legend');
   L2.innerHTML='<span>Permits'+(asked&&asked.length?' ('+esc(asked.join(', '))+')':'')+':</span>'+[...cats].map(([n,c])=>'<span><i style="background:'+c+'"></i>'+esc(n)+'</span>').join('')}
 
 const caseGroup=L.layerGroup();let caseReq=0;
-const proposedZoning=new ExportLayer(PHX_PLAN,'2',{opacity:.6,minZoom:12});
+const proposedZoning=new ExportLayer(PHX_PLAN,'2',{opacity:.6,minZoom:12,z:4});
 const caseIcon=col=>L.divIcon({className:'',html:'<div class="case" style="background:'+col+'"></div>',iconSize:[13,13],iconAnchor:[7,7]});
 async function loadCases(){
-  if(!map.hasLayer(caseGroup))return;caseGroup.clearLayers();
-  if(map.getZoom()<14){$('legend2').innerHTML='<span>Zoom in to load zoning cases.</span>';return}
-  const id=++caseReq;const b=map.getBounds();
+  if(!map.hasLayer(caseGroup))return;const id=++caseReq;
+  if(map.getZoom()<14){caseGroup.clearLayers();$('legend2').innerHTML='<span>Zoom in to load zoning cases.</span>';return}
+  const b=map.getBounds();
   const {items,failed,asked}=await gather(CASE_SOURCES,b,+$('days').value,500);if(id!==caseReq)return;
+  caseGroup.clearLayers();
   items.forEach(c=>{const col=CITY_COL[c.city];
     if(c.rings&&c.rings.length)L.polygon(c.rings,{color:col,weight:2,dashArray:'6 4',fillColor:col,fillOpacity:.08,interactive:false}).addTo(caseGroup);
     if(c.pt)L.marker(c.pt,{icon:caseIcon(col)}).bindPopup(caseHTML(c),{maxWidth:280}).addTo(caseGroup)});
@@ -927,8 +944,8 @@ const airLayer=vecOverlay([{box:LUKE_BOX,url:LUKE+'/2',style:()=>({color:'#ff5c5
 const ozLayer=vecOverlay([{url:OZ1,style:()=>({color:'#fff',weight:2,dashArray:'6 6',fill:false})},{url:OZ2,style:()=>({color:'#39e58c',weight:2,fillColor:'#39e58c',fillOpacity:.15})}],10);
 const fisLayer=vecOverlay([{url:FSTUDY,style:()=>({color:'#fff',weight:1.5,dashArray:'5 6',fill:false,opacity:.8})},
   {url:FISS,fields:'Symbol',style:t=>({color:(FIS_TYPE[t.Symbol]||[0,'#bdbdbd'])[1],weight:4,dashArray:t.Symbol==='322'?'8 5':t.Symbol==='323'?'2 5':null})}],11);
-const planLayer=new ExportLayer(PHX_PLAN,'8',{opacity:.5,minZoom:11,box:bx(BOX.Phoenix)});
-const slopeLayer=new ExportLayer(ELEV,null,{rule:'Slope Map',opacity:.5,minZoom:14});
+const planLayer=new ExportLayer(PHX_PLAN,'8',{opacity:.5,minZoom:11,z:2,box:bx(BOX.Phoenix)});
+const slopeLayer=new ExportLayer(ELEV,null,{rule:'Slope Map',opacity:.5,minZoom:14,z:1});
 const vecLayers=[histLayer,airLayer,ozLayer,fisLayer];
 
 /* ---------- building footprints (FEMA / ORNL USA Structures) ---------- */
@@ -961,7 +978,7 @@ function clipCompare(){if(!cmpLayer)return;const el=cmpLayer.getContainer();if(!
   el.style.clip='rect('+nw.y+'px,'+x+'px,'+se.y+'px,'+nw.x+'px)';
   swipe.style.setProperty('--x',(sz.x*cmpX)+'px')}
 function startCompare(yr){stopCompare(true);if(!yr||yr==='off')return;
-  cmpLayer=L.tileLayer(MCA+'/Imagery/Aerials'+yr+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:21,zIndex:2});
+  cmpLayer=L.tileLayer(MCA+'/Imagery/Aerials'+yr+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:21,keepBuffer:4,zIndex:2});
   let down=false;cmpLayer.on('tileerror',()=>{if(!down&&map.getZoom()>=21){down=true;cmpLayer.options.maxNativeZoom=20;cmpLayer.redraw()}});
   cmpLayer.on('load tileload',clipCompare);cmpLayer.addTo(map);
   swipe.querySelector('.sw-l').textContent=yr;swipe.querySelector('.sw-r').textContent=$('yr').value;swipe.hidden=false;$('cmpYr').value=yr;clipCompare()}
