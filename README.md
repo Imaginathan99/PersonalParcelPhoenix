@@ -132,10 +132,24 @@ Ideas for later, roughly in order of usefulness. None of these is built yet, and
 
 ## How it's built
 
-There's no build step. The whole app is one file, [`index.html`](index.html), using [Leaflet](https://leafletjs.com/) from a CDN. GitHub Pages serves it straight from the `main` branch.
+There's no build step. [`index.html`](index.html) holds the page and its styles, and loads the code from `js/`, using [Leaflet](https://leafletjs.com/) from a CDN. GitHub Pages serves it straight from the `main` branch.
 
 ```
-index.html                         the app
+index.html                         the page, styles, and the list of code files to load
+js/core.js                         shared helpers, ArcGIS queries, the map, aerials, server-drawn layers, parcel lines
+js/permits.js                      permits and zoning cases from each city
+js/lookups.js                      middle housing overlays, recent sales, flood zone wording
+js/zoning.js                       zoning standards, setbacks, zoning at a parcel, what can be built
+js/overlays.js                     overlays and hazards at a parcel, overlay map layers, building footprints
+js/ui.js                           layer switches, year compare, record links, self-update, offline areas, sheets
+js/parcel.js                       selecting a parcel and filling in its sheet
+js/tools.js                        multi-select, measure, sketch
+js/search.js, saved.js             search; saved parcels with notes and photos
+js/export.js, cad.js               image and PDF export; CAD export
+js/location.js, mail.js            live location; owner mailing list
+js/finder.js, checklist.js         lot finder; submittal checklists
+js/entitlement.js, fees.js         entitlement path; permits to build and fees (Phoenix)
+js/start.js                        opens a shared parcel link (?apn=); runs last
 sw.js                              offline support (service worker): keeps the app, map tiles and saved parcels
 data/shape/*.json                  Phoenix address -> SHAPE PHX page lookup (one file per street-name prefix)
 tools/build-shape-index.ps1        rebuilds data/shape/ from the SHAPE PHX sitemap
@@ -145,9 +159,11 @@ docs/images/                       screenshots for this README
 
 ### Making changes
 
-1. Edit `index.html`, then open it through a local web server (a plain file won't load city data).
-2. Bump the version in `<span id="vnum">…</span>`, for example `2026-12-09c` → `2026-12-10a`. Phones compare this value to decide whether to reload, so it has to sort higher than the old one.
+1. Edit the files in `js/` (or `index.html` for the page and styles), then open the app through a local web server (a plain file won't load city data).
+2. Bump the version in `<span id="vnum">…</span>` in `index.html`, for example `2026-12-09c` → `2026-12-10a`. Phones compare this value to decide whether to reload, so it has to sort higher than the old one. The code files are loaded with this version in their address, so a phone never mixes old and new files.
 3. Commit and push to `main`. GitHub Pages publishes within a few minutes.
+
+The code files run in the order listed at the bottom of `index.html` and share one set of names, with no imports. At load time a file can only use what earlier files define; inside functions and event handlers it can use anything. A new file goes in that list and in the matching list at the top of `sw.js`, so it works offline.
 
 ### Rebuilding the SHAPE PHX lookup by hand
 
