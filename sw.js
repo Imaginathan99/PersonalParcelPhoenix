@@ -8,7 +8,7 @@ const MAX_TILES = 8000, MAX_DATA = 600;
 const LEAFLET = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 
 // The app's code files, the same list index.html loads (keep the two in step), so the app opens offline from the first visit.
-const APP = ['core', 'permits', 'lookups', 'zoning', 'tax', 'overlays', 'ui', 'parcel', 'tools', 'search', 'saved', 'export', 'cad', 'location', 'mail', 'finder', 'checklist', 'entitlement', 'fees', 'start'].map(n => 'js/' + n + '.js');
+const APP = ['core', 'permits', 'lookups', 'zoning', 'tax', 'overlays', 'ui', 'parcel', 'tools', 'search', 'saved', 'news', 'export', 'cad', 'location', 'mail', 'finder', 'checklist', 'entitlement', 'fees', 'start'].map(n => 'js/' + n + '.js');
 
 self.addEventListener('install', e => {
   self.skipWaiting();

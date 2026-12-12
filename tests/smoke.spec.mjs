@@ -160,3 +160,24 @@ test('wide screens show the parcel sheet as a side panel on the left', async ({p
   expect(b.width).toBeLessThan(420);
   expect(b.height).toBeGreaterThan(600);
 });
+
+test("what's new: items around a saved parcel that weren't seen before show up once, then count as seen", async ({page}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => typeof checkNews === 'function' && typeof savedDB !== 'undefined');
+  const r = await page.evaluate(async () => {
+    const d = await arc(PARCELS + '/query', {where: "APN='16227012A'", outFields: '*', returnGeometry: true, outSR: 4326, geometryPrecision: 6});
+    await savedDB.put({...recOf(d.features[0]), saved: Date.now(), note: '', photos: []});
+    localStorage.removeItem('pm-news');
+    await checkNews();                                   // first check: records what's already there
+    const st = newsStore.get(), ids = st.seen['16227012A'] || [];
+    const drop = ids.slice(0, 2); st.seen['16227012A'] = ids.slice(2); newsStore.set(st);   // pretend two arrived since
+    const n = newsCount(await checkNews());
+    return {around: ids.length, dropped: drop.length, n};
+  });
+  expect(r.around).toBeGreaterThan(2);
+  expect(r.n).toBe(r.dropped);
+  await page.evaluate(() => openNews(false));
+  await expect(page.locator('#newsBody')).toContainText(r.n + ' new near 1 saved parcel');
+  await expect(page.locator('#newsBody .tag').first()).toBeVisible();
+  expect(await page.evaluate(async () => newsCount(await checkNews()))).toBe(0);
+});

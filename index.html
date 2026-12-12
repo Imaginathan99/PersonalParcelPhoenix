@@ -240,8 +240,9 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
 #infoBody .fact,#infoBody dd,#infoBody .cp{cursor:copy;transition:background-color .3s}
 #infoBody .copied{background:rgba(255,214,10,.22)!important;border-radius:8px}
 /* first visit: one hint card */
-#hint{position:fixed;z-index:1002;left:12px;right:80px;bottom:calc(env(safe-area-inset-bottom) + 22px);max-width:420px;padding:14px 16px;border-radius:22px;background:var(--sheen),var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--rim),var(--lift);font-size:15px;animation:rise .7s var(--spring) both}
-#hint b{display:block;font-size:17px;margin-bottom:2px}#hint .row{margin-top:10px}
+#hint,.card{position:fixed;z-index:1002;left:12px;right:80px;bottom:calc(env(safe-area-inset-bottom) + 22px);max-width:420px;padding:14px 16px;border-radius:22px;background:var(--sheen),var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--rim),var(--lift);font-size:15px;animation:rise .7s var(--spring) both}
+#hint b,.card b{display:block;font-size:17px;margin-bottom:2px}#hint .row,.card .row{margin-top:10px}
+.tag{display:inline-block;padding:1px 8px;border-radius:9px;background:rgba(255,214,10,.18);color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.02em;vertical-align:1px}
 /* wide screens (iPad landscape, laptops): sheets become a side panel on the left, and the map stays in view beside it */
 @media (min-width:900px){
   .sheet,#info,#info.d-peek,#info.d-full{left:12px;right:auto;top:calc(env(safe-area-inset-top) + 72px);bottom:12px;width:400px;max-width:none;height:auto;max-height:none;margin:0;border-radius:28px;overflow:auto;
@@ -249,7 +250,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   .sheet.open,#info.open{transform:none}
   #info .grab{display:none}
   #tool{left:auto;width:380px}
-  #hint{left:0;right:0;margin:0 auto;width:420px}
+  #hint,.card{left:0;right:0;margin:0 auto;width:420px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (prefers-reduced-transparency:reduce){:root{--glass:rgba(24,28,34,.96);--glass-hi:rgba(24,28,34,.98)}}
@@ -359,11 +360,18 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div id="entBody"></div>
 </section>
 
+<section class="sheet" id="news" aria-label="What's new near saved parcels">
+  <div class="grab"></div>
+  <div class="sh"><h2>What's new nearby</h2><button class="x" data-close="news" aria-label="Close">×</button></div>
+  <div class="row"><button class="btn" id="newsRefresh">Check again</button></div>
+  <div id="newsBody"></div>
+</section>
+
 <section class="sheet" id="saved" aria-label="Saved parcels">
   <div class="grab"></div>
   <div class="sh"><h2>Saved parcels</h2><button class="x" data-close="saved" aria-label="Close">×</button></div>
   <div class="sub" id="savedCount"></div>
-  <div class="row"><button class="btn" id="savedCSV">Export CSV</button><button class="btn" id="savedZIP">Export with photos (ZIP)</button></div>
+  <div class="row"><button class="btn" id="newsBtn" style="border-color:var(--acc)">What's new nearby</button><button class="btn" id="savedCSV">Export CSV</button><button class="btn" id="savedZIP">Export with photos (ZIP)</button></div>
   <div id="savedOut" class="sub" aria-live="polite"></div>
   <div id="savedList"></div>
   <p class="sub" style="margin-top:12px">Saved parcels, notes and photos stay in this browser on this device. The home-screen app and Safari keep separate copies. Export now and then to keep a backup.</p>
@@ -404,7 +412,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-12c</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-12d</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -413,7 +421,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
 // The app's code, in js/, run in this order. Each file shares one set of names with the others, so order matters:
 // a file can use at load time only what earlier files define. ?v= is the version number above, so a phone never
 // mixes files from two versions. sw.js keeps the same list for offline use.
-['core','permits','lookups','zoning','tax','overlays','ui','parcel','tools','search','saved','export','cad','location','mail','finder','checklist','entitlement','fees','start'].forEach(n=>{const s=document.createElement('script');s.src='js/'+n+'.js?v='+encodeURIComponent(document.getElementById('vnum').textContent.trim());s.async=false;document.body.appendChild(s)});
+['core','permits','lookups','zoning','tax','overlays','ui','parcel','tools','search','saved','news','export','cad','location','mail','finder','checklist','entitlement','fees','start'].forEach(n=>{const s=document.createElement('script');s.src='js/'+n+'.js?v='+encodeURIComponent(document.getElementById('vnum').textContent.trim());s.async=false;document.body.appendChild(s)});
 </script>
 </body>
 </html>
