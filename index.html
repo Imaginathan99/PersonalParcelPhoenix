@@ -335,7 +335,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
   <div class="row"><button class="btn" id="offSave" style="border-color:var(--acc)">Save this area offline</button><button class="btn" id="offClear" style="display:none">Delete offline data</button></div>
   <div id="offStat" class="sub" aria-live="polite"></div>
   <div id="offList"></div>
-  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11m</span></p>
+  <p class="sub" id="ver" style="margin-top:12px">Version <span id="vnum">2026-12-11n</span></p>
   <p class="sub" style="margin-top:12px">Glendale, Surprise, Buckeye, Goodyear and Avondale don't publish current, mappable permit or case data yet. Parcel zoning from the Assessor still works everywhere.</p>
 </section>
 
@@ -344,7 +344,7 @@ ol.ent{margin:4px 0;padding-left:22px}ol.ent li{padding:8px 0;border-top:1px sol
 // The app's code, in js/, run in this order. Each file shares one set of names with the others, so order matters:
 // a file can use at load time only what earlier files define. ?v= is the version number above, so a phone never
 // mixes files from two versions. sw.js keeps the same list for offline use.
-['core','permits','lookups','zoning','overlays','ui','parcel','tools','search','saved','export','cad','location','mail','finder','checklist','entitlement','fees','start'].forEach(n=>{const s=document.createElement('script');s.src='js/'+n+'.js?v='+encodeURIComponent(document.getElementById('vnum').textContent.trim());s.async=false;document.body.appendChild(s)});
+['core','permits','lookups','zoning','tax','overlays','ui','parcel','tools','search','saved','export','cad','location','mail','finder','checklist','entitlement','fees','start'].forEach(n=>{const s=document.createElement('script');s.src='js/'+n+'.js?v='+encodeURIComponent(document.getElementById('vnum').textContent.trim());s.async=false;document.body.appendChild(s)});
 </script>
 </body>
 </html>

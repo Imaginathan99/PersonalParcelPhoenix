@@ -20,6 +20,7 @@ function valuesHTML(a,asrURL){
     '<tr><td>Full cash value</td><td>'+money(a.FCV_PREV)+'</td><td>'+money(a.FCV_CUR)+'</td><td>'+ch(a.FCV_CUR,a.FCV_PREV)+'</td></tr>'+
     '<tr><td>Limited value</td><td>'+money(a.LPV_PREV)+'</td><td>'+money(a.LPV_CUR)+'</td><td>'+ch(a.LPV_CUR,a.LPV_PREV)+'</td></tr>'+
     '<tr><td>Legal class</td><td colspan="2">'+(String(a.LC_CUR||'').trim()===String(a.LC_PREV||'').trim()?lcTxt(a.LC_CUR):lcTxt(a.LC_PREV)+' → '+lcTxt(a.LC_CUR))+'</td><td></td></tr></table>'+
+    '<div class="sub"><b>Property tax estimate</b><br><span id="taxZ">Looking up the tax area…</span></div>'+
     '<div class="sub">Property tax is figured on the limited value, which can grow at most 5% a year (Ariz. Const. art. IX §19). '+lk(asrURL,'Assessor record')+' · '+lk(treasURL(a),'Treasurer: tax due and paid')+'. The Assessor'+"'"+'s map carries only these two years.</div>'}
 // Share a link that opens this parcel (?apn=) through the iOS share sheet, or copy it.
 async function shareParcel(a){
@@ -101,6 +102,9 @@ async function showParcel(feature,fly){
     if(selFeature!==feature)return;if($('zStd'))$('zStd').innerHTML=stdHTML(std,z.key,a,plan,z);
     const [ov,mh]=await Promise.all([ovP,mhP]);if(selFeature!==feature)return;
     const s={z,plan,a,ov:ov.list,mh:!!(mh&&std.sf)};parcelRecs.build=s;const bh=$('bHere');if(bh)bh.innerHTML=buildHTML(s)});
+  // Property tax estimate from the parcel's tax area
+  withTimeout(taxAreaAt(a,c),15000).then(t=>{const el=$('taxZ');if(el&&selFeature===feature)el.innerHTML=taxHTML(a,t)})
+    .catch(()=>{const el=$('taxZ');if(el&&selFeature===feature)el.innerHTML='<span class="m">School district map unavailable; see the Treasurer.</span>'});
   // Earth fissures and slope
   Promise.allSettled([withTimeout(fissuresNear(c),15000),withTimeout(lotSlope(rings),15000)]).then(([fz,sl])=>{const el=$('hzZ');if(!el||selFeature!==feature)return;const out=[];
     if(fz.status==='fulfilled'){const {best,study}=fz.value,ft=best?best.d*FT:null;parcelRecs.fis={ft,study:!!study};
